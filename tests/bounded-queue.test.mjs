@@ -286,7 +286,7 @@ test('legacy two pre-RED compatibility failures are reviewed append-only and a V
   const budgets=f.queue.details(completed.item.key).verificationBudgets;
   assert.deepEqual(budgets.compatibility,{used:2,limit:4,remaining:2});
   attempts.forEach((name,index)=>assert.equal(readFileSync(join(directory,'inventory-attempts',name,'evaluation.json'),'utf8'),originals[index]));
-  const followup=f.queue.draft({contract:taskContract(f,'TASK-AFTER-RECOVERY'),plan:'# Schedule the next isolated business task after revision workspace release.\n',...f.queue.snapshot()});
+  const followup=f.queue.draft({contract:taskContract(f,'TASK-AFTER-RECOVERY'),verificationFallbackReason:'Separately reviewed legacy follow-up used to verify scheduling after the previous workspace is released',plan:'# Schedule the next isolated business task after revision workspace release.\n',...f.queue.snapshot(),commitPolicy:'humanApproval'});
   f.queue.enqueue(followup.key,followup.digest,f.queue.approvalText(followup));
   assert.equal(f.queue.reserve().key,followup.key,'next task acquires the released execution slot');
  }finally{f.cleanup();}
