@@ -907,10 +907,16 @@ export class TaskQueue {
   reserve(): QueueRun | null {
     const config = this.config();
     // Disk traversal stays outside the intake transaction.
-    const retained = this.storage.read().items.filter(item => item.taskRoot && item.workspaceStrategy === "isolatedWorktree" && existsSync(item.taskRoot));
+    const initial = this.storage.read();
+    // The active executor may be deleting its completed workspace. No new
+    // reservation can succeed until it settles, so do not traverse that tree.
+    if (initial.active) return null;
+    const initialDigest = sha256(JSON.stringify(initial));
+    const retained = initial.items.filter(item => item.taskRoot && item.workspaceStrategy === "isolatedWorktree" && existsSync(item.taskRoot));
     let workspaceBytes = 0;
     for (const item of retained) {
       const usage = spawnSync("du", ["-sk", item.taskRoot!], { encoding: "utf8" });
+      if (usage.status !== 0 && sha256(JSON.stringify(this.storage.read())) !== initialDigest) return null;
       invariant(usage.status === 0, "Cannot measure retained workspace disk usage");
       workspaceBytes += Number(usage.stdout.trim().split(/\s+/)[0]) * 1024;
     }

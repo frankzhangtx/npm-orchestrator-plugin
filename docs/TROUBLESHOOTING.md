@@ -12,7 +12,7 @@ tasks still produce actual results. Repeated same-candidate verification may reu
 sealed evidence explicitly. A new commit cannot inherit another HEAD's test pass.
 
 Use this guide for
-`@frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1`.
+`@frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2`.
 
 ## Start with read-only evidence
 
@@ -22,7 +22,7 @@ From the repository root, capture:
 git status --short --branch
 git rev-parse HEAD
 opencode --version
-npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1 doctor . --json
+npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2 doctor . --json
 ```
 
 If installation never completed, doctor will correctly report a missing or
@@ -62,9 +62,9 @@ command-scoped override:
 
 ```sh
 npm --registry=https://registry.npmjs.org/ view \
-  @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1 version
+  @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2 version
 npx --yes --registry=https://registry.npmjs.org/ \
-  @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1 upgrade . --json
+  @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2 upgrade . --json
 ```
 
 This leaves the company's saved npm configuration unchanged. Use the option
@@ -111,7 +111,7 @@ silence of `./gradlew tasks --all --console=plain | rg ...` in a large build.
 For an existing installation, run:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1 upgrade . \
+npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2 upgrade . \
   --refresh-gradle-discovery
 ```
 

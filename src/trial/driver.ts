@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { directoryIdentity, verifyDirectoryIdentity, restoreMissingPackageDirectory, type DirectoryIdentity } from "../installer/directory-identity.js";
 import { currentPackageSource, verifyPackageSource } from "../installer/package-source.js";
 import { planProjectUpgrade, applyProjectUpgrade } from "../installer/upgrade.js";
-import { captureInstallationRestorePoint, sealInstallationSwitch, restoreInstallation, verifyInstallationRestorePoint } from "../installer/restore.js";
+import { captureInstallationRestorePoint, sealInstallationSwitch, restoreInstallation, restoreHostProbeInstallation, verifyInstallationRestorePoint } from "../installer/restore.js";
 import { TaskQueue } from "../queue/queue.js";
 import { assertQueueIdle } from "../queue/lifecycle.js";
 import { DELEGATION_ENV, type DelegationGrant } from "../queue/delegation.js";
@@ -120,7 +120,8 @@ async function runTrialOwned(spec: TrialSpecification, recoverOnly: boolean): Pr
     if (existsSync(worktrees)) invariant(git(root, ["worktree", "list", "--porcelain"]) === readJson<string>(worktrees), "Trial worktrees were not restored");
     atomicJson(join(evidence, "restored-doctor.json"), doctor(root, spec.originalPackageRoot, deadline));
     atomicJson(join(evidence, "restored-load.json"), hostLoad(root, spec.originalPackageRoot, deadline));
-    // Host loading may write ignored installation files; acceptance checks again.
+    // Undo only exact sealed host dependency bytes before read-only acceptance.
+    restoreHostProbeInstallation(restoration);
     verifyInstallationRestorePoint(restoration);
   };
   const save = () => atomicJson(ledgerFile, ledger);
@@ -296,7 +297,7 @@ async function runTrialOwned(spec: TrialSpecification, recoverOnly: boolean): Pr
       "Original CLI queue inspection changed metadata or observed an active executor");
     atomicJson(join(evidence, "restored-queue-compatibility.json"), {readable: true, queueSha256: queueBeforeProbe,
       serviceMustRemainStopped: true, items: originalStatus.items.map(item => ({key: item.key, state: item.state}))});
-    if (existsSync(join(restoration, "transaction.json"))) restoreInstallation(restoration);
+    if (existsSync(join(restoration, "transaction.json"))) restoreHostProbeInstallation(restoration);
     invariant(sha256(JSON.stringify(historical())) === sha256(JSON.stringify(readJson(join(evidence, "historical-items.json")))), "Historical queue items changed during the trial");
     invariant(queue.storage.read().paused && !queue.storage.read().active && !serviceStatus(queue).running, "Restored queue must remain paused and stopped");
     verifyRestored(ledger.cleanupDeadline);

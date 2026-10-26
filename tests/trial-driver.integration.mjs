@@ -75,6 +75,9 @@ async function pluginHooks(){
  await hooks.config(config);return {hooks,config};
 }
 if(args[0]==='debug'&&args[1]==='config'){
+ // Real host loading reinstalls ignored local dependencies, including after restoration.
+ fs.mkdirSync('.opencode/node_modules/host-probe',{recursive:true});
+ fs.writeFileSync('.opencode/node_modules/host-probe/index.js','sealed host dependency');
  pluginHooks().then(({config})=>console.log(JSON.stringify(config))).catch(e=>{console.error(e);process.exitCode=1;});return;
 }
 if(args[0]==='run'&&args.includes('--command')){

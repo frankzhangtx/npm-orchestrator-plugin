@@ -509,3 +509,5 @@ Source release; npm publication is pending.
 - Add inherited-test preflight, finite classified compatibility recovery, sealed
   contract revisions and preserved original test/budget/deadline evidence.
 - Fix isolated task archival to read the sealed contract from its task worktree.
+
+- Restore exact sealed host-probe dependencies before final read-only acceptance; preserve unknown edits. Avoid workspace disk traversal while an active executor can remove that workspace.

@@ -148,3 +148,5 @@ attempts, bounded revisions and Review supplementation. Existing delegated trial
 authority is limited to its exact task; it cannot silently authorize a successor.
 Do not upgrade, resume or rewrite historical product tasks merely to demonstrate
 new defaults. Compare original installation/workspace state after validation.
+
+Host-loading probes can recreate ignored `.opencode` dependencies after restoration. The driver removes only dependency bytes matching the sealed installation switch, then performs read-only acceptance again. Changed plugin files or unregistered dependency content still block restoration. This does not rewrite the original snapshot or discard trial history.

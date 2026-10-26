@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, statSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { assertAuthorized, TaskQueue } from "../dist/queue/queue.js";
@@ -281,4 +281,17 @@ test("revocation blocks automatic execution and durable notification acknowledge
     f.queue.control("acknowledge", notification.id);
     assert.equal(new TaskQueue(f.root).storage.read().notifications.at(-1).acknowledged, true);
   } finally { f.cleanup(); }
+});
+
+test("scheduler does not traverse a workspace while its active executor may be removing it", () => {
+ const f=fixture({workspaceStrategy:'isolatedWorktree'}),oldPath=process.env.PATH;
+ try {
+  enqueue(f,'TASK-CLEANUP');
+  f.queue.storage.transaction(doc=>{doc.items[0].taskRoot=f.root;doc.active={id:'cleanup-worker',key:doc.items[0].key};});
+  const marker=join(f.base,'du-called'),du=join(f.bin,'du');
+  writeFileSync(du,`#!/bin/sh\ntouch '${marker}'\nexit 1\n`);chmodSync(du,0o755);process.env.PATH=f.bin+':'+oldPath;
+  assert.equal(f.queue.reserve(),null);assert.equal(existsSync(marker),false);
+  f.queue.storage.transaction(doc=>{doc.active=null;});
+  assert.throws(()=>f.queue.reserve(),/Cannot measure retained/);assert.equal(existsSync(marker),true);
+ }finally{process.env.PATH=oldPath;f.cleanup();}
 });

@@ -3,7 +3,7 @@ import test from 'node:test';
 import {join} from 'node:path';
 import {existsSync,mkdirSync,readFileSync,writeFileSync,chmodSync,statSync} from 'node:fs';
 import {fixture} from './queue-fixture.mjs';
-import {captureInstallationRestorePoint,sealInstallationSwitch,restoreInstallation} from '../dist/installer/restore.js';
+import {captureInstallationRestorePoint,sealInstallationSwitch,restoreInstallation,restoreHostProbeInstallation} from '../dist/installer/restore.js';
 const read=p=>JSON.parse(readFileSync(p,'utf8'));
 function setup(){const f=fixture();f.queue.control('pause');
  mkdirSync(join(f.root,'.automation-plugin'));
@@ -65,5 +65,26 @@ test('final acceptance detects ignored manifest drift without overwriting it',as
   const drift=readFileSync(manifest);
   assert.throws(()=>verifyInstallationRestorePoint(f.snapshot),/drifted/);
   assert.deepEqual(readFileSync(manifest),drift);
+ }finally{f.cleanup();}
+});
+
+test('host probe replay restores only exact sealed dependencies and keeps ordinary acceptance read-only',()=>{
+ const f=setup();try{
+  captureInstallationRestorePoint(f.root,f.snapshot);
+  const dependency=join(f.root,'.opencode/node_modules/probe/index.js');
+  const create=()=>{mkdirSync(join(f.root,'.opencode/node_modules/probe'),{recursive:true});writeFileSync(dependency,'sealed dependency');};
+  create();switchFiles(f);sealInstallationSwitch(f.snapshot);restoreInstallation(f.snapshot);create();
+  assert.throws(()=>restoreInstallation(f.snapshot),/drifted/);
+  writeFileSync(dependency,'unregistered edit');
+  assert.throws(()=>restoreHostProbeInstallation(f.snapshot),/outside the sealed switch/);
+  assert.equal(readFileSync(dependency,'utf8'),'unregistered edit');
+  writeFileSync(dependency,'sealed dependency');
+  const agent=join(f.root,'.opencode/agents/scheduled-coder.md'),original=readFileSync(agent);
+  writeFileSync(agent,'candidate agent\n');chmodSync(agent,0o700);
+  assert.throws(()=>restoreHostProbeInstallation(f.snapshot),/managed plugin files/);
+  writeFileSync(agent,original);chmodSync(agent,read(join(f.snapshot,'snapshot.json')).before['.opencode/agents/scheduled-coder.md'].mode);
+  assert.equal(restoreHostProbeInstallation(f.snapshot).state,'RESTORED');
+  assert.equal(existsSync(dependency),false);
+  assert.equal(restoreInstallation(f.snapshot).state,'RESTORED');
  }finally{f.cleanup();}
 });

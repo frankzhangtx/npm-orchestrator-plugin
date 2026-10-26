@@ -106,6 +106,15 @@ export function sealInstallationSwitch(snapshot: string): RestoreTransaction {
 
 /** Restore only registered installation paths. Queue/task audits are never copied. */
 export function restoreInstallation(snapshot: string): RestoreTransaction {
+  return restore(snapshot, false);
+}
+
+/** Undo only exact sealed dependency bytes recreated by a trusted host probe. */
+export function restoreHostProbeInstallation(snapshot: string): RestoreTransaction {
+  return restore(snapshot, true);
+}
+
+function restore(snapshot: string, hostProbe: boolean): RestoreTransaction {
   const {point, digest} = load(snapshot), transactionFile = join(snapshot, "transaction.json");
   return idle(point.root, () => {
     const transaction = readJson<RestoreTransaction>(transactionFile);
@@ -129,7 +138,13 @@ export function restoreInstallation(snapshot: string): RestoreTransaction {
         `Installation changed outside the sealed switch: ${path}`);
     }
     if (transaction.state === "RESTORED") {
-      invariant(same(current, point.before), "Restored installation drifted"); return transaction;
+      if (same(current, point.before)) return transaction;
+      invariant(hostProbe, "Restored installation drifted");
+      const hostPath = (path: string) => path === ".opencode/node_modules" || path.startsWith(".opencode/node_modules/") ||
+        [".opencode/package.json", ".opencode/package-lock.json", ".opencode/bun.lock", ".opencode/bun.lockb"].includes(path);
+      invariant(paths.every(path => same(current[path], point.before[path]) || hostPath(path)),
+        "Host probe restoration cannot change managed plugin files");
+      transaction.pendingPaths = paths.filter(path => !same(current[path], point.before[path]));
     }
     if (transaction.state === "SEALED") transaction.pendingPaths = paths.filter(p => !same(current[p], point.before[p]));
     transaction.state = "RESTORING"; atomicJson(transactionFile, transaction);
