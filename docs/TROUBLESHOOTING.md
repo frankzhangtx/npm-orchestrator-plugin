@@ -12,7 +12,7 @@ tasks still produce actual results. Repeated same-candidate verification may reu
 sealed evidence explicitly. A new commit cannot inherit another HEAD's test pass.
 
 Use this guide for
-`@frankzhang2026/opencode-android-orchestrator@1.5.0`.
+`@frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1`.
 
 ## Start with read-only evidence
 
@@ -22,7 +22,7 @@ From the repository root, capture:
 git status --short --branch
 git rev-parse HEAD
 opencode --version
-npx @frankzhang2026/opencode-android-orchestrator@1.5.0 doctor . --json
+npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1 doctor . --json
 ```
 
 If installation never completed, doctor will correctly report a missing or
@@ -62,9 +62,9 @@ command-scoped override:
 
 ```sh
 npm --registry=https://registry.npmjs.org/ view \
-  @frankzhang2026/opencode-android-orchestrator@1.5.0 version
+  @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1 version
 npx --yes --registry=https://registry.npmjs.org/ \
-  @frankzhang2026/opencode-android-orchestrator@1.5.0 upgrade . --json
+  @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1 upgrade . --json
 ```
 
 This leaves the company's saved npm configuration unchanged. Use the option
@@ -111,7 +111,7 @@ silence of `./gradlew tasks --all --console=plain | rg ...` in a large build.
 For an existing installation, run:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.5.0 upgrade . \
+npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.1 upgrade . \
   --refresh-gradle-discovery
 ```
 
@@ -412,3 +412,30 @@ Already approved V4 contracts still execute their original full verification,
 including configured Release tasks. Upgrade does not narrow their authority.
 Use the existing approved abort/cancel workflow and obtain a new scoped proposal
 when a different verification policy is needed; do not edit a sealed contract.
+
+## Build policy and framework compatibility
+
+The default V9 `buildTaskAllowlistEnabled: false` does not block auxiliary clean,
+Delete or finalizer dependencies of a selected entry. It does not authorize a new
+clean command, extra test suite or different filter. A legacy contract remains
+strict until an explicitly approved versioned revision; do not edit sealed JSON.
+
+For `BUILD_POLICY_MISMATCH` or a stale fingerprint in allowlist mode, inspect the
+retained graph, run bounded deep doctor analysis for the exact entry, review the
+project policy, and propose a revision. Do not copy a report into the authorization
+file or allow all Delete tasks. Dynamic targets/custom actions remain unknown.
+
+Framework preflight checks committed source conventions. Future tests are not
+reported as runtime-discovered. V9 understands ordinary inherited methods; when
+static identity cannot be established, explicit `runtimeDiscovery: approvedTargets`
+allows one bounded observation within approved filters. Mismatched identities
+require diagnosis/revision; compilation failures are never valid RED.
+
+Inventory failures distinguish compatibility, testPreparation, environment,
+implementation and integrity/unknown failures. Compatibility attempts consume a
+separate finite diagnostic budget, not preparation fixes. Deterministic unchanged
+inputs cannot automatically retry. Unknown failures stop for diagnosis. Pre-RED
+recovery preserves baseline bytes and all attempts. Contract revisions inherit
+counts and deadlines; deleting evidence or resetting a ledger is not recovery.
+Task details expose `revision-budget` and `contract-revision` through bounded
+paged evidence. Service availability does not mean an executor is running.

@@ -26,6 +26,29 @@ function atomic(file, value, exclusive = false) {
   try { fs.fsyncSync(dir); } finally { fs.closeSync(dir); }
 }
 
+// Obtain the sealed revision identity from the owning worker, never from an
+// agent-written local file. Missing or altered inherited budgets fail closed.
+function readRevisionBudget(root, evidence) {
+  const file = path.join(evidence, "revision-budget.json");
+  if (!process.env.AUTOMATION_WORKER_TOKEN) {
+    assert(!fs.existsSync(file), "Revision budgets require a supervised worker");
+    return null;
+  }
+  const bridge = process.env.OPENCODE_ANDROID_ORCHESTRATOR_QUEUE_CLI;
+  assert(bridge && path.isAbsolute(bridge), "Trusted revision bridge is missing");
+  const result = cp.spawnSync(process.execPath, [bridge, "_revision-budget", root], {cwd: root, encoding: "utf8"});
+  assert(result.status === 0, result.stderr || "Cannot verify inherited revision budget");
+  const verified = JSON.parse(result.stdout);
+  if (verified.revision === null) {
+    assert(!fs.existsSync(file), "Unexpected revision budget");
+    return null;
+  }
+  assert(fileHash(file) === verified.sha256, "Inherited revision budget changed");
+  const budget = read(file);
+  assert(Date.now() < budget.executionDeadline, "Original revision deadline exhausted");
+  return budget;
+}
+
 
 function validateExecutionPolicy(policy) {
   const keys = ["version", "maxRunMs", "maxStageMs", "terminationGraceMs"];
@@ -55,7 +78,11 @@ function validateRecoveryPolicy(policy) {
 // failure takes precedence over incidental network text in the same log.
 function classifyFailure({ phase, reasonCode = "", log = "", exitCode = null }) {
   let category = "unknown", code = reasonCode || "UNKNOWN_FAILURE", retryable = false;
-  if (["EVIDENCE_CHANGED", "INPUT_CHANGED_DURING_RUN", "UNSUPPORTED_TEST_INPUT"].includes(reasonCode)) category = "integrity";
+  if (["EVIDENCE_CHANGED", "INPUT_CHANGED_DURING_RUN", "UNSUPPORTED_TEST_INPUT", "SNAPSHOT_TEST_DEFINITION_CHANGED"].includes(reasonCode)) category = "integrity";
+  else if (["TEST_FRAMEWORK_COMPATIBILITY", "BUILD_POLICY_MISMATCH", "BUILD_POLICY_STALE"].includes(reasonCode) ||
+    /BUILD_POLICY_MISMATCH:|Cleanup requires explicit approval:|Verification task exceeds approved scope:|Build analysis fingerprint changed/.test(log)) {
+    category = "compatibility"; code = reasonCode || "BUILD_FRAMEWORK_COMPATIBILITY";
+  }
   else if (["BASELINE_NOT_GREEN", "BASELINE_SKIPPED", "EMPTY_BASELINE"].includes(reasonCode) ||
     /ORCHESTRATOR_TEST_RESULT\|[^\n|]+\|\d+\|[1-9]\d*\||There were failing tests|\bAssertionError\b/.test(log)) {
     category = phase.startsWith("baseline") ? "baselineFailure" : "implementation"; code = reasonCode || "TEST_FAILURE";
@@ -92,9 +119,9 @@ function retryDecision(policy, record, mode, now = Date.now(), random = Math.ran
   if (mode !== "auto" && mode !== "manual") return { allowed: false, reason: "Invalid retry mode" };
   if (!Number.isFinite(record.startedAt) || now < record.startedAt || now >= record.startedAt + policy.maxElapsedMs)
     return { allowed: false, reason: "Recovery elapsed-time budget exhausted or clock moved backwards" };
-  if (["integrity", "baselineFailure", "implementation", "testPreparation", "buildFailure", "configuration"].includes(last.failure.category))
+  if (["integrity", "baselineFailure", "implementation", "testPreparation", "buildFailure", "configuration", "compatibility"].includes(last.failure.category))
     return { allowed: false, reason: "Failure requires correction or a revised contract" };
-  const used = record.attempts.filter(attempt => attempt.mode === mode).length;
+  const used = (record.inherited?.[mode] ?? 0) + record.attempts.filter(attempt => attempt.mode === mode).length;
   const limit = mode === "auto" ? policy.maxEnvironmentRetries : policy.maxManualRetries;
   if (used >= limit) return { allowed: false, reason: `${mode} retry budget exhausted` };
   if (mode === "auto" && !last.failure.retryable) return { allowed: false, reason: "Unknown or non-environment failures require explicit recovery approval" };
@@ -197,7 +224,8 @@ function captureBaseline(contractFile, configFile, root, evidence, mode, expecte
     assert(mode === "initial" && !expectedHash, "Recovery ledger is missing; budgets cannot be reset");
     for (const file of ["baseline.json", "baseline-full.json", "baseline-selected.json", "baseline-discovery.json", "baseline-inventory.json", "red.json"])
       assert(!fs.existsSync(path.join(evidence, file)), `Unexpected existing baseline evidence: ${file}`);
-    record = { version: 1, binding, startedAt: Date.now(), state: "RUNNING", attempts: [], checkpoints: {}, nextRunAt: null, modelInvocations: 0 };
+    const inherited = contract.schemaVersion === 9 ? readRevisionBudget(root, evidence)?.baselineRecovery : null;
+    record = { version: 1, binding, startedAt: inherited?.startedAt ?? Date.now(), ...(inherited ? {inherited} : {}), state: "RUNNING", attempts: [], checkpoints: {}, nextRunAt: null, modelInvocations: 0 };
   }
   const checkpoint = name => { record.checkpoints[name] = fileHash(path.join(evidence, name)); };
   const persist = () => atomic(ledger, record);
@@ -382,9 +410,10 @@ function runStage(phase, contractFile, configFile, root, evidence) {
       evidence: Object.fromEntries(["baseline.json", "baseline-inventory.json", ...(phase === "red" ? [] : ["red.json", "test-manifest.json", "test-preflight.json"]), ...(phase === "review" ? ["ready.json"] : [])]
         .map(file => [file, fileHash(path.join(evidence, file))])) });
     const currentBinding = binding(), now = Date.now();
+    const inherited = contract.schemaVersion === 9 ? readRevisionBudget(root, evidence)?.stageRecovery?.[phase] : null;
     record = fs.existsSync(ledger) ? read(ledger) : { version: 1, phase, taskId: contract.id,
-      contractSha256: fileHash(contractFile), policySha256: digest(policy), startedAt: now, lastObservedAt: now,
-      retriesUsed: 0, sameFailureCount: 0, lastFailure: null, nextRunAt: null, state: "IDLE", attempts: [] };
+      contractSha256: fileHash(contractFile), policySha256: digest(policy), startedAt: inherited?.startedAt ?? now, lastObservedAt: now,
+      retriesUsed: inherited?.retriesUsed ?? 0, sameFailureCount: inherited?.sameFailureCount ?? 0, lastFailure: inherited?.lastFailure ?? null, nextRunAt: null, state: "IDLE", attempts: [] };
     assert(record.version === 1 && record.phase === phase && record.taskId === contract.id && record.policySha256 === digest(policy) &&
       record.contractSha256 === fileHash(contractFile), "Stage recovery authorization changed");
     assert(record.state !== "RUNNING", "Previous verification has no durable outcome; explicit ownership recovery is required");
@@ -570,9 +599,10 @@ function runImpactVerification(phase, contractFile, configFile, root, evidence, 
   let record;
   const save = () => { sealed = persistStageRecord(file,record,sealed,(previous,next)=>impactCheckpoint(root,phase,previous,next)); };
   try {
+    const inherited = contract.schemaVersion === 9 ? readRevisionBudget(root, evidence)?.stageRecovery?.[`verification-${phase}`] : null;
     record = sealed ? read(file) : {version:1,phase,taskId:contract.id,contractSha256:fileHash(contractFile),
-      state:"IDLE",startedAt:Date.now(),lastObservedAt:Date.now(),retriesUsed:0,sameFailureCount:0,
-      manualRetriesUsed:0,lastFailure:null,attempts:[],checkpoints:{}};
+      state:"IDLE",startedAt:inherited?.startedAt??Date.now(),lastObservedAt:Date.now(),retriesUsed:inherited?.retriesUsed??0,sameFailureCount:inherited?.sameFailureCount??0,
+      manualRetriesUsed:inherited?.manualRetriesUsed??0,lastFailure:inherited?.lastFailure??null,attempts:[],checkpoints:{}};
     assert(record.contractSha256 === fileHash(contractFile) && record.phase === phase && record.taskId === contract.id, "Verification authorization changed");
     checkImpactFiles(evidence,record);
     if (["EXHAUSTED","ENVIRONMENT_BLOCKED"].includes(record.state)) {
@@ -688,7 +718,7 @@ function runImpactVerification(phase, contractFile, configFile, root, evidence, 
   } finally {fs.unlinkSync(lock);}
 }
 
-module.exports = { validateExecutionPolicy, validateRecoveryPolicy, validateStageRecoveryPolicy, stageRetryDecision, persistStageRecord, runStage, classifyFailure, retryDecision, captureBaseline, fileHash, runImpactVerification, checkImpactVerification };
+module.exports = { readRevisionBudget, validateExecutionPolicy, validateRecoveryPolicy, validateStageRecoveryPolicy, stageRetryDecision, persistStageRecord, runStage, classifyFailure, retryDecision, captureBaseline, fileHash, runImpactVerification, checkImpactVerification };
 if (require.main === module) {
   const argv = process.argv.slice(2);
   const [contract, config, root, evidence, mode, expectedHash] = argv;

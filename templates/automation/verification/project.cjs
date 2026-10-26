@@ -129,6 +129,7 @@ function gradleBuildRoot(config, root) {
 exports.gradleBuildRoot = gradleBuildRoot;
 
 function validateConfigurationModel(config, root) {
+    require("./contract-protocol.cjs").configuredBuildMode(config);
     if (config.androidProject?.capabilities === undefined) return;
     const model = validateProjectCapabilities(config.androidProject.capabilities, root);
     const prefix = model.buildRoot === "." ? "" : model.buildRoot + "/";

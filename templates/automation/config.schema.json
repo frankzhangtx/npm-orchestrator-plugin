@@ -536,6 +536,11 @@
           "default": 21474836480
         }
       }
+    },
+    "buildTaskAllowlistEnabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "Require exact auxiliary build-task policy for newly approved V9 contracts."
     }
   },
   "allOf": [

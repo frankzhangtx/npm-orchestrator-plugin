@@ -72,6 +72,7 @@ export interface AdaptiveProjectTemplateOptions {
   /** Override the packaged Gradle quality-gate task matrix. */
   gradleVerification?: GradleVerificationConfiguration;
   /** Run Android lint as part of task and integration verification. */
+  buildTaskAllowlistEnabled?: boolean;
   lintEnabled?: boolean;
   /** Run focused and full unit tests as part of managed verification. */
   unitTestsEnabled?: boolean;
@@ -125,6 +126,7 @@ export interface AdaptiveAutomationConfiguration {
   schemaVersion: 6;
   androidProject: AdaptiveAndroidProjectConfiguration;
   gradleVerification: GradleVerificationConfiguration;
+  buildTaskAllowlistEnabled: boolean;
   lintEnabled: boolean;
   unitTestsEnabled: boolean;
   commitMessagePrefixMode: CommitMessagePrefixMode;
@@ -139,7 +141,7 @@ export interface AdaptiveTargetTest {
 
 export interface AdaptiveTaskContractExample {
   readonly [key: string]: unknown;
-  schemaVersion: 4 | 7;
+  schemaVersion: 4 | 9;
   allowedPaths: readonly string[];
   forbiddenPaths: readonly string[];
   targetTests: readonly AdaptiveTargetTest[];
@@ -470,6 +472,9 @@ export function planAdaptiveProjectTemplates(
       ...configuredGradleVerification.focusedTestTasks,
     ]),
   };
+  if (options.buildTaskAllowlistEnabled !== undefined && typeof options.buildTaskAllowlistEnabled !== "boolean") {
+    throw new AdaptiveProjectTemplateError("TEMPLATE_INVALID", "buildTaskAllowlistEnabled must be boolean");
+  }
   const lintEnabled =
     options.lintEnabled ?? configTemplate.lintEnabled ?? DEFAULT_LINT_ENABLED;
   if (typeof lintEnabled !== "boolean") {
@@ -529,6 +534,7 @@ export function planAdaptiveProjectTemplates(
   const automationConfig = {
     ...configTemplate,
     ...queuePolicy(options.queuePolicy ?? configTemplate),
+    buildTaskAllowlistEnabled: options.buildTaskAllowlistEnabled ?? false,
     lintEnabled,
     unitTestsEnabled,
     commitMessagePrefixMode,
@@ -565,7 +571,10 @@ export function planAdaptiveProjectTemplates(
   const taskContractExample = {
     ...taskTemplate,
     ...(detection.capabilities ? {
-      schemaVersion: 7,
+      schemaVersion: 9,
+      revisionPolicy: {version: 1, maxCompatibilityRevisions: 2, maxSupplementalRevisions: 1, autoWithinScope: true},
+      buildPolicy: { version: 1, buildTaskAllowlistEnabled: options.buildTaskAllowlistEnabled ?? false,
+        policySha256: options.buildTaskAllowlistEnabled ? "0".repeat(64) : null, rules: [] },
       recovery: { version: 1, scope: "baseline", maxEnvironmentRetries: 2, maxManualRetries: 1,
         maxElapsedMs: 1800000, initialDelayMs: 2000, maxDelayMs: 30000, maxSameFailureRetries: 2 },
       execution: { version: 1, maxRunMs: 7200000, maxStageMs: 3600000, terminationGraceMs: 10000 },
@@ -589,7 +598,7 @@ export function planAdaptiveProjectTemplates(
     ],
     verification: {
       ...(taskTemplate.verification as Record<string, unknown>),
-      ...(detection.capabilities ? { scope: { version: 3, mode: "bounded", maxManualRetries: 1,
+      ...(detection.capabilities ? { compatibility: {version: 1, maxAttempts: 2, runtimeDiscovery: "none"}, scope: { version: 3, mode: "bounded", maxManualRetries: 1,
         baseline: "snapshot", buildMode: "incremental", regressionTests: [],
         tasks: { assembleTasks: [], lintTasks: lintEnabled ? focusedCapability?.module.tasks
           .filter(task => task.kind === "lint" && task.variant === focusedCapability.task.variant && gradleVerification.lintTasks.includes(task.path))

@@ -1,3 +1,4 @@
+import { verifyRevisionSnapshot, revisionBudget } from "./revisions.js";
 import { scopeAllows } from "./run-scope.js";
 import { readinessMessage } from "./preconditions.js";
 import { spawn, spawnSync } from "node:child_process";
@@ -232,6 +233,7 @@ export class QueueExecutor {
       writeFileSync(destination, content, { flag: "wx", mode: 0o644 });
     }
     helper(taskRoot, "automation_assert_planning_artifacts_sealed", [item.taskId, taskRoot], this.run.id);
+    if (item.revision) atomicJson(join(this.evidence, "revision-budget.json"), revisionBudget(item.revision, verifyRevisionSnapshot(this.queue.storage.runtime, item.revision)));
     this.setState("PENDING", "Approved queue contract prepared for Coder");
     return true;
   }
@@ -251,6 +253,38 @@ export class QueueExecutor {
       item.sealedRunId = this.run.id;
       item.candidateId = sha256(`${item.digest}:${workspace.baselineHead}:${diff}`);
     });
+  }
+  private restoreRevisionTests(): void {
+    const item = this.item();
+    if (!item.revision) return;
+    const snapshot = verifyRevisionSnapshot(this.queue.storage.runtime, item.revision);
+    const workspace = this.workspace();
+    invariant(workspace.baselineHead === item.revision.baselineHead, "Revision execution baseline changed");
+    const recordPath = join(this.evidence, "contract-revision.json");
+    const record = {version: 1, parentKey: item.revision.parentKey, lineageVersion: item.revision.lineageVersion,
+      parentContractSha256: item.revision.parentContractSha256, newContractSha256: item.contractSha256,
+      parentCandidateId: item.revision.parentCandidateId, reason: item.revision.reason,
+      authority: item.authorization, snapshotSha256: item.revision.snapshotSha256,
+      executionDeadline: item.revision.executionDeadline, reusedEvidence: [],
+      invalidatedEvidence: ["baseline-binding", "RED", "GREEN", "Review", "integration"], state: "PREPARED"};
+    if (existsSync(recordPath)) {
+      const previous = readJson<typeof record>(recordPath);
+      invariant(previous.newContractSha256 === item.contractSha256 && previous.snapshotSha256 === record.snapshotSha256, "Revision transaction identity changed");
+    } else atomicJson(recordPath, record);
+    for (const test of snapshot.tests) {
+      const destination = safePath(workspace.taskRoot, test.path), bytes = Buffer.from(test.content, "base64");
+      if (existsSync(destination) && sha256(readFileSync(destination)) === test.sha256) continue;
+      const base = git(workspace.taskRoot, ["ls-tree", "-z", workspace.baselineHead, "--", test.path]);
+      if (base) invariant(existsSync(destination) && sha256(readFileSync(destination)) === sha256(gitBuffer(workspace.taskRoot, ["show", `${workspace.baselineHead}:${test.path}`])), "Revision would overwrite a changed test");
+      else invariant(!existsSync(destination), "Revision would overwrite an unrelated new file");
+      mkdirSync(dirname(destination), {recursive: true});
+      writeFileSync(destination, bytes, {mode: test.mode});
+    }
+    const budget = revisionBudget(item.revision, snapshot);
+    const budgetPath = join(this.evidence, "revision-budget.json");
+    if (existsSync(budgetPath)) invariant(JSON.stringify(readJson(budgetPath)) === JSON.stringify(budget), "Revision budget changed");
+    else atomicJson(budgetPath, budget);
+    atomicJson(recordPath, {...record, state: "APPLIED"});
   }
   private async captureBaseline(): Promise<void> {
     const item = this.item();
@@ -508,7 +542,18 @@ export class QueueExecutor {
     invariant(helper(workspace.taskRoot, "automation_worktree_diff_sha", [workspace.taskRoot], this.run.id) === item.sealedDiff,
       "Recovery candidate changed after sealing");
     this.lease(item, item.sourceRoot);
-    this.setState(approved.phase === "green" ? "CODING" : "REVIEWING", "Resuming the sealed candidate after approved environment recovery");
+    if (approved.phase === "red") {
+      this.restoreRevisionTests();
+      helper(workspace.taskRoot, "automation_assert_planning_artifacts_sealed", [item.taskId, workspace.taskRoot], this.run.id);
+      this.queue.storage.transaction(document => {
+        invariant(document.active?.id === this.run.id, "Pre-RED recovery lost ownership");
+        const current = document.items.find(candidate => candidate.key === item.key)!;
+        current.preRedResumptions ??= [];
+        if (!current.preRedResumptions.some(record => record.runId === this.run.id)) current.preRedResumptions.push({runId: this.run.id, candidateId: approved.candidateId, ledgerSha256: approved.ledgerSha256, at: now()});
+      });
+      atomicJson(join(this.evidence, `pre-red-resumption-${this.run.id}.json`), {version: 1, ...approved, runId: this.run.id, executionDeadline: item.executionDeadline, state: "AUTHORIZED", at: now()});
+    }
+    this.setState(["green", "red"].includes(approved.phase) ? "CODING" : "REVIEWING", "Resuming the sealed candidate with original baseline, attempts and execution deadline retained");
     if (approved.phase === "green") await script(workspace.taskRoot, "quality-gate.sh", [item.taskId], this.run.id);
     await script(item.sourceRoot, "orchestrate-task.sh", [item.taskId], this.run.id);
     if (this.state() === "READY_TO_COMMIT" && this.item().request?.kind !== "abort") await this.integrate();
@@ -522,6 +567,7 @@ export class QueueExecutor {
         case "execute":
           if (this.prepare()) {
             if (Number(item.contract.schemaVersion) >= 5) await this.captureBaseline();
+            this.restoreRevisionTests();
             await script(item.sourceRoot, "orchestrate-task.sh", [item.taskId], this.run.id);
             if (this.state() === "READY_TO_COMMIT" && this.item().request?.kind !== "abort") await this.integrate();
           } else {
@@ -530,6 +576,7 @@ export class QueueExecutor {
           break;
         case "retry-baseline":
           await this.captureBaseline();
+          this.restoreRevisionTests();
           await script(item.sourceRoot, "orchestrate-task.sh", [item.taskId], this.run.id);
           if (this.state() === "READY_TO_COMMIT" && this.item().request?.kind !== "abort") await this.integrate();
           break;

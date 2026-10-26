@@ -57,6 +57,9 @@ export interface DoctorOptions {
   opencodeExecutable?: string;
   runCommand?: CommandRunner;
   targetDirectory?: string;
+  buildEntries?: string[];
+  analyzeBuild?: boolean;
+  buildAnalysisTimeoutMs?: number;
 }
 
 export const runCommand: CommandRunner = (executable, args) => {
@@ -275,6 +278,22 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
   }
   if (options.checkInstallation === true) {
     checks.push(...installationDoctorChecks(resolvedTarget));
+  }
+
+  if (options.buildEntries?.length) {
+    try {
+      const graph = createRequire(import.meta.url)("../../templates/automation/verification/build-policy.cjs");
+      const cached = options.analyzeBuild
+        ? graph.saveAnalysis(sdkTarget, options.buildEntries, { timeoutMs: options.buildAnalysisTimeoutMs ?? 120000 })
+        : graph.cachedAnalysis(sdkTarget, options.buildEntries);
+      const report = cached.report;
+      const valid = options.analyzeBuild ? report.result.ok : cached.status === "current";
+      checks.push({id: "build-analysis", label: "Selected Gradle build graph", status: valid ? "pass" : "warn",
+        summary: valid ? `${report.nodes.length} tasks; ${report.unknown.length} unknown actions. Analysis does not grant permission.` : `Build analysis ${cached.status ?? "failed"}; auxiliary compatibility mode is not blocked.`,
+        details: [cached.evidence ?? cached.file, ...(report?.unknown ?? []).slice(0, 16).map((item: {task: string; reason: string}) => `${item.task}: ${item.reason}`)]});
+    } catch (error) {
+      checks.push({id: "build-analysis", label: "Selected Gradle build graph", status: "warn", summary: "Build analysis unavailable; no permission granted.", details: [String(error)]});
+    }
   }
 
   return {

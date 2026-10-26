@@ -1,3 +1,5 @@
+import { prepareRevision, verifyRevisionParent, verifyRevisionSnapshot, type RevisionRequest, type RevisionBinding } from "./revisions.js";
+import { inventoryVersion, continuityVersion } from "./contract-protocol.js";
 import { assertRestorationScope, pendingRestoration as pendingRestorationForScope } from "../trial/restoration.js";
 import { currentPackageSource, verifyPackageSource, packageRuntimeIdentity } from "../installer/package-source.js";
 import { validateDelegationGrant, delegationRecord, bindDelegationSession, checkDelegatedDraft, sealDelegatedDraft, consumeDelegation,
@@ -12,7 +14,7 @@ import type { ApprovalProof } from "./approvals.js";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   atomicJson, fileLock, git, gitBuffer, invariant, isAlive, processGroupAlive, processIdentity, readJson,
@@ -40,6 +42,7 @@ export interface QueueConfiguration {
   gradleVerification: { fullUnitTestTasks: string[]; focusedTestTasks: string[]; assembleTasks: string[]; deviceTestTasks?: string[] };
 }
 export interface Draft {
+  revision?: RevisionBinding;
   verificationPreview?: unknown;
   verificationConfigSha256?: string;
   verificationFallbackReason?: string;
@@ -65,13 +68,15 @@ export interface Draft {
   digest: string;
 }
 export interface QueueItem extends Draft {
+  executionDeadline?: number;
+  preRedResumptions?: Array<{runId: string; candidateId: string; ledgerSha256: string; at: string}>;
   modelLedger?: ModelLedger;
   precondition?: Readiness;
   approvedWorkspaceStrategy: WorkspaceStrategy;
   queuePriority: number;
   sequence: number;
   approvedAt: string;
-  authorization: { source: "contractApproval" | "delegatedApproval"; delegation?: DelegationProof; digest: string; commitPolicy: CommitPolicy; pushAfterAcceptance: false; revoked: boolean; proof?: ApprovalProof };
+  authorization: { source: "contractApproval" | "delegatedApproval" | "preauthorizedRevision"; delegation?: DelegationProof; digest: string; commitPolicy: CommitPolicy; pushAfterAcceptance: false; revoked: boolean; proof?: ApprovalProof };
   state: string;
   waitingReason: string | null;
   runId: string | null;
@@ -117,6 +122,7 @@ export interface QueueDocument {
   notifications: QueueNotification[];
 }
 export interface DraftInput {
+  revision?: RevisionRequest;
   verificationFallbackReason?: string;
   contract: Record<string, unknown>; plan: string; planningHead: string; targetBranch: string;
   workspaceStrategy?: WorkspaceStrategy; commitPolicy?: CommitPolicy;
@@ -175,7 +181,7 @@ export function matchesPath(pattern: string, path: string): boolean {
 }
 
 export function validateContract(contract: Record<string, unknown>, config: QueueConfiguration): void {
-  if ([4, 5, 6, 7, 8].includes(Number(contract.schemaVersion))) {
+  if (inventoryVersion(contract.schemaVersion)) {
     const validator = createRequire(import.meta.url)("../../templates/automation/verification/contract.cjs") as {
       validateContract: (contract: Record<string, unknown>, config: QueueConfiguration) => void;
     };
@@ -277,6 +283,7 @@ export function draftFromItem(item: QueueItem): Draft {
   const { sequence: _sequence, approvedAt: _approvedAt, authorization: _authorization,
     state: _state, waitingReason: _waitingReason, runId: _runId, taskRoot: _taskRoot,
     request: _request, sealedDiff: _sealedDiff, sealedRunId: _sealedRunId, candidateId: _candidateId, completedCommit: _commit,
+    executionDeadline: _executionDeadline, preRedResumptions: _preRedResumptions,
     modelLedger: _modelLedger, baselineRecovery: _baselineRecovery, stageRecovery: _stageRecovery, precondition: _precondition,
     approvedWorkspaceStrategy, queuePriority: _priority, ...draft } = item;
   return { ...draft, workspaceStrategy: approvedWorkspaceStrategy };
@@ -290,7 +297,7 @@ export interface ContinuityPolicy {
 }
 
 export function continuityPolicy(contract: Record<string, unknown>): ContinuityPolicy | undefined {
-  return contract.schemaVersion === 8 ? contract.continuity as ContinuityPolicy : undefined;
+  return continuityVersion(contract.schemaVersion) ? contract.continuity as ContinuityPolicy : undefined;
 }
 
 export function isolatedAutoIntegrationAuthorized(item: Pick<Draft, "contract" | "workspaceStrategy" | "commitPolicy">): boolean {
@@ -447,7 +454,24 @@ export class TaskQueue {
     if (!(contract.verification as {scope?: unknown} | undefined)?.scope) return null;
     const project = createRequire(import.meta.url)("../../templates/automation/verification/project.cjs");
     const config = planningHead ? this.planningConfiguration(planningHead).config : this.config();
-    return project.selectVerification(config, contract, this.storage.root, [], true);
+    const protocol = createRequire(import.meta.url)("../../templates/automation/verification/contract-protocol.cjs");
+    if (contract.schemaVersion === 9) invariant((contract.buildPolicy as {buildTaskAllowlistEnabled: boolean}).buildTaskAllowlistEnabled === protocol.configuredBuildMode(config), "New build policy differs from planning configuration; refresh the proposal");
+    if (protocol.buildMode(contract) === "allowlist") {
+      const policy = createRequire(import.meta.url)("../../templates/automation/verification/build-policy.cjs");
+      policy.checkSnapshot(contract, this.storage.root);
+      if (planningHead) invariant(policy.digest(JSON.parse(git(this.storage.root, ["show", `${planningHead}:automation/build-task-policy.json`]))) === (contract.buildPolicy as {policySha256: string}).policySha256, "Build policy differs from committed planning snapshot");
+      const buildRoot = project.gradleBuildRoot(config, this.storage.root);
+      const selected = project.selectVerification(config, contract, this.storage.root, [], true);
+      const targets = contract.targetTests as Array<{gradleTask: string; filter: string}>;
+      const regressions = (contract.verification as {scope:{regressionTests:Array<{gradleTask:string; filter:string}>}}).scope.regressionTests;
+      const groups = [targets, regressions, regressions.filter(t => !targets.some(other => other.gradleTask === t.gradleTask && other.filter === t.filter))];
+      for (const group of groups) if (group.length) policy.runtimeRules(contract, this.storage.root, buildRoot, [...new Set(group.map(t=>t.gradleTask))], "focused");
+      for (const tasks of Object.values(selected.tasks) as string[][]) if (tasks.length) policy.runtimeRules(contract, this.storage.root, buildRoot, tasks, "build");
+      if (selected.cleanTasks.length) policy.runtimeRules(contract, this.storage.root, buildRoot, selected.cleanTasks, "prepare");
+    }
+    const preview = project.selectVerification(config, contract, this.storage.root, [], true);
+    if (contract.schemaVersion === 9 && planningHead) preview.testCompatibility = createRequire(import.meta.url)("../../templates/automation/verification/framework-preflight.cjs").inspect(this.storage.root, planningHead, contract, config);
+    return preview;
   }
   private planningConfiguration(planningHead: string): { config: QueueConfiguration; sha256: string } {
     this.validateSnapshotHead(planningHead);
@@ -554,9 +578,12 @@ export class TaskQueue {
           "Delegated draft already sealed with different content");
         return previous;
       }
+      invariant(!input.revision || !delegation, "Trial delegation does not implicitly grant a second task revision");
+      const revision = input.revision ? prepareRevision(this.storage.root, this.storage.runtime, document,
+        {...input, workspaceStrategy, commitPolicy}, input.revision) : undefined;
       const taskId = String(input.contract.id);
       const version = Math.max(0, ...document.drafts.filter(draft => draft.taskId === taskId).map(draft => draft.version)) + 1;
-      const sealed = { ...(preview ? { verificationPreview: preview.verificationPreview, verificationConfigSha256: preview.configSha256 } : {}), ...(verificationFallbackReason !== undefined ? { verificationFallbackReason } : {}), ...(proposalApproval ? { proposalApproval } : {}), ...(planningInputsSha256 ? { planningInputsSha256 } : {}), key: `${taskId}@${version}`, taskId, version, contract: input.contract, contractText,
+      const sealed = { ...(revision ? {revision} : {}), ...(preview ? { verificationPreview: preview.verificationPreview, verificationConfigSha256: preview.configSha256 } : {}), ...(verificationFallbackReason !== undefined ? { verificationFallbackReason } : {}), ...(proposalApproval ? { proposalApproval } : {}), ...(planningInputsSha256 ? { planningInputsSha256 } : {}), key: `${taskId}@${version}`, taskId, version, contract: input.contract, contractText,
         plan: input.plan, contractSha256: sha256(contractText), planSha256: sha256(input.plan),
         planningHead: input.planningHead, targetBranch: input.targetBranch, sourceRoot: this.storage.root,
         workspaceStrategy, commitPolicy, notBefore, dependsOn: dependencies, priority, createdAt: now() };
@@ -590,7 +617,9 @@ export class TaskQueue {
       const tests = [...draft.contract.targetTests as Array<{gradleTask: string; filter: string}>, ...(scope.regressionTests ?? [])];
       const cleanTasks = (draft.verificationPreview as {cleanTasks?: string[]} | undefined)?.cleanTasks ?? [];
       const commands = [...cleanTasks, ...new Set(tests.map(t => `${t.gradleTask} --tests ${t.filter}`)), ...Object.values(scope.tasks ?? {}).flat()];
-      let text = `批准入队 ${draft.key}：${scope.baseline === "execute" ? "运行已列出的目标基线测试" : "基线仅保存快照，不运行测试"}；${scope.buildMode === "clean" ? "明确授权所选模块干净构建" : "增量编译并允许构建缓存"}。验证上限：${commands.join("；")}。不得自动扩大测试、模块或变体。`;
+      const revisionText = draft.revision ? `修订 ${draft.revision.parentKey} 至第 ${draft.revision.lineageVersion} 版：归档旧候选，保留旧证据和原截止时间；兼容失败累计 ${draft.revision.compatibilityFailures} 次，本次批准累计诊断上限 ${draft.revision.compatibilityLimit} 次；重新执行受影响验证及独立 Review。` : "";
+      const buildPolicyText = draft.contract.schemaVersion === 9 ? ((draft.contract.buildPolicy as {buildTaskAllowlistEnabled: boolean}).buildTaskAllowlistEnabled ? "构建辅助任务使用精确放行名单；" : "放行所选入口内的构建辅助步骤，仍限制测试范围；") : "";
+      let text = `${revisionText}${buildPolicyText}批准入队 ${draft.key}：${scope.baseline === "execute" ? "运行已列出的目标基线测试" : "基线仅保存快照，不运行测试"}；${scope.buildMode === "clean" ? "明确授权所选模块干净构建" : "增量编译并允许构建缓存"}。验证上限：${commands.join("；")}。不得自动扩大测试、模块或变体。`;
       text += draft.commitPolicy === "autoCommit" ? "独立 Review 及候选提交最终验证通过后自动本地集成，不推送远程。" : "执行后等待人工确认提交，不推送远程。";
       const policy = continuityPolicy(draft.contract);
       return policy ? text + (policy.isolatedAutoIntegration ? "隔离工作区自动集成已授权。" : "") +
@@ -626,17 +655,25 @@ export class TaskQueue {
         invariant(preview.configSha256 === draft.verificationConfigSha256 &&
           sha256(readFileSync(join(this.storage.root, "automation/config.json"))) === draft.verificationConfigSha256 &&
           JSON.stringify(preview.verificationPreview) === JSON.stringify(draft.verificationPreview) &&
-          JSON.stringify(this.verificationPreview(draft.contract)) === JSON.stringify(draft.verificationPreview),
+          JSON.stringify(this.verificationPreview(draft.contract, draft.planningHead)) === JSON.stringify(draft.verificationPreview),
           "Sealed verification preview changed; obtain a fresh proposal and contract approval");
       }
       invariant(!document.items.some(item => item.taskId === draft.taskId && item.state !== "CANCELLED" && item.state !== "SUPERSEDED"), "This task already has an approved execution; use a new task ID or cancel its unstarted version");
       for (const dependency of draft.dependsOn) invariant(document.items.some(item => item.taskId === dependency && item.state !== "CANCELLED"), `Approve dependency first: ${dependency}`);
       assertReadyForIntake(this.readiness(draft, document));
       invariant(delegated || !document.delegations?.some(r => r.draft?.key === key), "Delegated draft requires atomic grant consumption");
+      if (draft.revision) {
+        const parent = verifyRevisionParent(document, draft.revision);
+        verifyRevisionSnapshot(this.storage.runtime, draft.revision);
+        invariant(!document.items.some(item => item.revision?.parentKey === parent.key), "Parent already has an approved revision");
+        parent.request = {kind: "abort", approval: this.config().approvalPhrases.abort!, candidate: parent.candidateId};
+        this.notify(document, parent, `Revision ${draft.key} approved: archive parent through the normal abort transaction`);
+      }
       const delegationProof = delegated ? consumeDelegation(this.checkedDelegation(document, delegated.id), draft, delegated) : undefined;
       const item: QueueItem = { ...draft, approvedWorkspaceStrategy: draft.workspaceStrategy, queuePriority: draft.priority,
         sequence: ++document.sequence, approvedAt: now(),
-        authorization: { source: delegationProof ? "delegatedApproval" : "contractApproval", ...(delegationProof ? { delegation: delegationProof } : {}), digest, commitPolicy: draft.commitPolicy, pushAfterAcceptance: false, revoked: false, ...(proof ? { proof } : {}) },
+        authorization: { source: delegationProof ? "delegatedApproval" : draft.revision?.preauthorized && !proof ? "preauthorizedRevision" : "contractApproval", ...(delegationProof ? { delegation: delegationProof } : {}), digest, commitPolicy: draft.commitPolicy, pushAfterAcceptance: false, revoked: false, ...(proof ? { proof } : {}) },
+        ...(draft.revision ? {executionDeadline: draft.revision.executionDeadline, preRedResumptions: [...(document.items.find(parent=>parent.key===draft.revision!.parentKey)?.preRedResumptions??[])]} : {}),
         state: "QUEUED", waitingReason: null, runId: null, taskRoot: null, request: null, sealedDiff: null, sealedRunId: null, candidateId: null, completedCommit: null };
       document.items.push(item);
       if (scopeAllows(document.runScope, item.key)) document.paused = false;
@@ -719,7 +756,7 @@ export class TaskQueue {
     const item = approved;
     const evidence: Record<string, unknown> = {};
     for (const name of ["acceptance-report", "review", "full-test-verification", "commit-transaction", "integration", "planning-baseline",
-      "model-continuation", "baseline-inventory", "baseline-recovery", "test-preflight", "test-manifest", "test-supplement", "green-inventory", "inventory-status", "verification-plan", "verification-result"]) {
+      "model-continuation", "baseline-inventory", "baseline-recovery", "test-preflight", "test-manifest", "test-supplement", "green-inventory", "inventory-status", "verification-plan", "verification-result", "contract-revision", "revision-budget"]) {
       const path = join(this.storage.runtime, "evidence", item.taskId, `${name}.json`);
       if (existsSync(path)) evidence[name] = readJson<unknown>(path);
     }
@@ -733,7 +770,31 @@ export class TaskQueue {
     }
     if (Object.keys(stages).length) evidence.stageRecovery = stages;
     if (item.precondition) evidence.precondition = item.precondition;
-    return { ...this.present(item, stored), currentTargetHead: git(item.sourceRoot, ["rev-parse", `refs/heads/${item.targetBranch}`]), evidence };
+    let verificationBudgets;
+    if (item.contract.schemaVersion === 9) {
+      const verification = item.contract.verification as {maxPreparationFixes:number;compatibility?:{maxAttempts:number}};
+      const policy = item.contract.revisionPolicy as {maxCompatibilityRevisions:number;maxSupplementalRevisions:number}|undefined;
+      const counter = (used:number, limit:number) => ({used, limit, remaining:Math.max(0,limit-used)});
+      const attempts = join(this.storage.runtime, "evidence", item.taskId, "inventory-attempts");
+      const records = existsSync(attempts) ? readdirSync(attempts).filter(name => name.startsWith("red-")).map(name => {
+        const file=join(attempts,name,"evaluation.json");
+        return existsSync(file) ? readJson<{valid:boolean;failure?:{category:string}}>(file) : null;
+      }) : [];
+      verificationBudgets = {
+        executionDeadline:item.executionDeadline ?? null,
+        interruptedAttempts:records.filter(record=>record===null).length,
+        preparation:counter((item.revision?.preparationUsed??0)+records.filter(record=>!record?.valid && !["compatibility","environment"].includes(record?.failure?.category??"")).length,verification.maxPreparationFixes+1),
+        compatibility:counter((item.revision?.compatibilityFailures??0)+records.filter(record=>record?.failure?.category==="compatibility").length,item.revision?.compatibilityLimit??verification.compatibility?.maxAttempts??0),
+        compatibilityRevisions:counter(item.revision?.compatibilityUsed??0,policy?.maxCompatibilityRevisions??0),
+        supplementalRevisions:counter(item.revision?.supplementalUsed??0,policy?.maxSupplementalRevisions??0),
+        environment:Object.fromEntries(Object.entries(stages).map(([phase,value])=>{
+          const stage=value as {retriesUsed:number;startedAt:number};
+          const recovery=item.contract.stageRecovery as {maxEnvironmentRetries:number;maxElapsedMs:number};
+          return [phase,{...counter(stage.retriesUsed,recovery.maxEnvironmentRetries),deadline:stage.startedAt+recovery.maxElapsedMs}];
+        })),
+      };
+    }
+    return { ...this.present(item, stored), ...(verificationBudgets ? {verificationBudgets} : {}), currentTargetHead: git(item.sourceRoot, ["rev-parse", `refs/heads/${item.targetBranch}`]), evidence };
   }
   notify(document: QueueDocument, item: QueueItem, message: string): void {
     const id = sha256(`${item.key}:${item.state}:${item.candidateId}:${item.completedCommit}:${message}`);
@@ -765,8 +826,28 @@ export class TaskQueue {
     });
   }
   verificationRecovery(item: QueueItem): NonNullable<QueueItem["request"]>["verificationRecovery"] {
-    if (!(item.contract.verification as {scope?: unknown} | undefined)?.scope ||
-      !existsSync(join(this.storage.runtime, "evidence", item.taskId, "red.json"))) return undefined;
+    const evidence = join(this.storage.runtime, "evidence", item.taskId);
+    if (item.contract.schemaVersion === 9 && existsSync(join(evidence, "baseline.json")) && !existsSync(join(evidence, "red.json"))) {
+      invariant(item.state === "BLOCKED" && item.candidateId && item.sealedDiff && item.taskRoot, "Pre-RED recovery requires a stopped sealed workspace");
+      invariant(!existsSync(join(evidence, "commit-transaction.json")), "Cannot revise or resume an integration transaction");
+      const statusFile = join(evidence, "inventory-status.json");
+      const status = existsSync(statusFile) ? readJson<{valid: boolean; failure?: {category: string}}>(statusFile) : null;
+      invariant((!status && item.revision) || (status && !status.valid && ["compatibility", "testPreparation", "environment"].includes(status.failure?.category ?? "")), "Pre-RED failure requires diagnosis before recovery");
+      const limit = (item.contract.verification as {scope:{maxManualRetries:number}}).scope.maxManualRetries;
+      invariant((item.preRedResumptions?.length ?? 0) < limit, "Pre-RED manual recovery budget exhausted");
+      invariant(item.executionDeadline !== undefined && Date.now() < item.executionDeadline, "Original execution deadline exhausted");
+      const baseline = readJson<{binding: {contractSha256: string}}>(join(evidence, "baseline-inventory.json"));
+      invariant(baseline.binding.contractSha256 === item.contractSha256, "Baseline contract binding changed");
+      const inputs: Record<string,string> = {};
+      for (const name of ["baseline.json", "baseline-inventory.json", ...(existsSync(statusFile) ? ["inventory-status.json"] : [])]) inputs[name] = sha256(readFileSync(join(evidence, name)));
+      const ledger = join(evidence, "stage-recovery/red.json");
+      if (existsSync(ledger)) {
+        inputs["stage-recovery/red.json"] = sha256(readFileSync(ledger));
+        invariant(inputs["stage-recovery/red.json"] === item.stageRecovery?.red?.sha256, "Pre-RED stage ledger changed");
+      }
+      return {phase: "red", ledgerSha256: sha256(JSON.stringify(inputs)), targetHead: git(item.sourceRoot, ["rev-parse", `refs/heads/${item.targetBranch}`]), candidateId: item.candidateId};
+    }
+    if (!(item.contract.verification as {scope?: unknown} | undefined)?.scope || !existsSync(join(evidence, "red.json"))) return undefined;
     invariant(["BLOCKED", "INTEGRATION_BLOCKED"].includes(item.state) && item.candidateId && item.sealedDiff, "Candidate is not an environment-blocked sealed task");
     for (const phase of item.state === "INTEGRATION_BLOCKED" ? ["integration"] : ["review", "green"]) {
       const file = join(this.storage.runtime, "evidence", item.taskId, "stage-recovery", `verification-${phase}.json`);
@@ -790,6 +871,8 @@ export class TaskQueue {
     this.storage.transaction(document => {
       const item = this.findItem(document, key);
       invariant(item && item.taskRoot && !TERMINAL.has(item.state), "Task has no recoverable workspace");
+      invariant(kind === "abort" || !document.items.some(successor => successor.revision?.parentKey === item.key),
+        "An approved revision supersedes this execution; only parent archival may continue");
       invariant(document.active?.key !== item.key || kind === "abort", "Task is still running; wait for its recorded process to exit");
       invariant(!item.request || item.request.kind === kind, "An earlier request is already queued for this task");
       if (kind === "integrate") {
@@ -861,7 +944,17 @@ export class TaskQueue {
         .sort((a, b) => a.sequence - b.sequence);
       const pending = document.items.filter(item => !document.paused && ["QUEUED", "WAITING_PRECONDITION"].includes(item.state)).sort((a, b) => b.queuePriority - a.queuePriority || a.sequence - b.sequence);
       for (const item of [...requests, ...retries, ...pending]) {
+        if (document.items.some(successor => successor.revision?.parentKey === item.key) && item.request?.kind !== "abort") {
+          item.waitingReason = "Superseded execution may only archive its retained candidate";
+          continue;
+        }
         if (!scopeAllows(document.runScope, item.key, item.request?.kind === "abort")) continue;
+        if (item.revision && !item.request) {
+          const parent = document.items.find(parent => parent.key === item.revision!.parentKey);
+          if (parent?.state !== "ABORTED") { item.waitingReason = "Waiting for the parent revision's approved archive and workspace release"; continue; }
+          if (Date.now() >= item.revision.executionDeadline) { item.waitingReason = "Original revision execution deadline exhausted"; continue; }
+          verifyRevisionSnapshot(this.storage.runtime, item.revision);
+        }
         if (document.runScope && Number(item.contract.schemaVersion) < 6) {
           item.waitingReason = "Scoped runs require an explicitly approved supervised execution policy";
           continue;
@@ -908,6 +1001,11 @@ export class TaskQueue {
         // must not replay it indefinitely without a new durable failed attempt.
         if (item.baselineRecovery && (run.kind === "retry-baseline" || run.kind === "resume")) item.baselineRecovery.nextRunAt = null;
         if (Number(item.contract.schemaVersion) >= 6) run.supervision = initialSupervision(item.contract.execution as unknown as ExecutionPolicy, Date.now());
+        if (item.contract.schemaVersion === 9 && run.supervision && run.kind !== "abort") {
+          item.executionDeadline ??= run.supervision.deadline;
+          run.supervision.deadline = Math.min(run.supervision.deadline, item.executionDeadline);
+          run.supervision.stageDeadline = Math.min(run.supervision.stageDeadline, item.executionDeadline);
+        }
         if (document.runScope && run.supervision) {
           const deadline = Date.parse(run.kind === "abort" ? document.runScope.cleanupExpiresAt : document.runScope.expiresAt);
           run.supervision.deadline = Math.min(run.supervision.deadline, deadline);

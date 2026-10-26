@@ -1,6 +1,6 @@
 # Queue and background execution
 
-Version `1.5.0` stores proposals and approved contracts under
+Version `1.6.0-rc.1` stores proposals and approved contracts under
 `<git-common-dir>/automation-runtime/inbox/queue.json`. A contract is runnable
 only after its full plan, version, digest, target branch and commit policy are
 approved and durably recorded. Planning reads a fixed `planningHead`, so another
@@ -750,3 +750,59 @@ state update.
 See [local candidate trials](LOCAL-TRIAL.md) for artifact identity, bounded delegation,
 model continuation, and mandatory original-installation restoration. This path
 requires its own recorded validation and does not publish to npm.
+
+## V9 policy and revision protocol
+
+`buildPolicy` seals the effective `buildTaskAllowlistEnabled` boolean. Compatible
+mode uses `policySha256: null` and `rules: []`. Allowlist mode seals the project
+policy digest and exact closure digests for focused/build/prepare entries. Test
+scope validation is independent of auxiliary build task validation in both modes.
+The current config cannot override approved V4–V8 `legacyStrict` semantics.
+
+`doctor DIRECTORY --entry=:app:testDebugUnitTest --analyze-build --json` analyzes
+that exact graph without executing task actions. Configuration can still access
+repositories or write caches. Plain doctor reads cached status only. Analysis has
+a bounded timeout (default 120000 ms, maximum 300000 ms); missing, stale, failed,
+invalid and unknown reports remain distinguishable. Unknown Provider targets,
+custom Delete actions and symlinked paths cannot produce an allowed policy.
+
+`build-policy suggest DIRECTORY REPORT_JSON [focused|build|prepare]` returns a
+proposal. Review and save its `policy` object, then explicitly run
+`build-policy apply DIRECTORY POLICY_JSON`. Commit the policy and configuration
+before planning. Apply preserves prior policy bytes and does not enable strict
+mode. `build-policy select DIRECTORY CONTRACT_JSON` selects only required stage
+closures; fill the returned `buildPolicy` into a new contract before preview.
+`build-policy show DIRECTORY` reads the current policy. Analysis never grants
+permission. Delete rules record generated roots and exact include/exclude
+patterns, such as `**/*.bundle.map`, rather than granting every Delete task.
+
+Draft input may contain `revision: {parentKey, kind, reason}`. Use a new V9 task ID
+and plan path, preserve original cases, and retain the original baseline, branch,
+workspace/commit policy and deadline. The parent must be stopped with a sealed
+candidate; active execution, unsettled ownership and integration transactions
+block revision. Enqueue seals the successor and requests normal parent archival
+atomically. A successor waits until the parent is ABORTED and the workspace is
+released. Archived candidates and historical evidence remain available.
+
+`revisionPolicy` limits compatibility revisions to at most 2 and supplemental
+revisions to at most 1. Only unchanged-scope supplemental revisions after an
+independent CHANGES_REQUESTED Review can use `autoWithinScope: true` from the
+parent. The intake tool returns `preauthorizedRevision` explicitly. Compatibility
+changes and scope expansion require fresh proposal/contract question selections;
+a trial grant does not implicitly authorize a second task. Original test bytes,
+preparation counts, recovery counters and deadlines carry forward through the
+trusted worker bridge. Previous baseline/RED/GREEN/Review/integration bindings
+are invalidated and verified again. New behavior tests require actual baseline
+RED and candidate GREEN; the existing baseline-passing supplemental mechanism
+handles additional retained-behavior tests. Every changed test set needs a fresh
+independent Review. Neither revision nor retry extends the total execution window.
+
+
+A freshly approved compatibility revision can allocate up to two additional
+compatibility diagnostics. The approval text displays the cumulative used count
+and new cumulative limit; the revision chain still permits at most two such
+revisions. Historical evaluations are immutable; narrow tool signatures can add
+reclassification records alongside them. Supplemental preauthorization adds no
+compatibility allowance. Preparation/environment limits and the original total
+deadline do not increase. Restarting, changing package versions, or requesting
+the same revision again grants no new allowance.

@@ -499,3 +499,13 @@ Source release; npm publication is pending.
 
 - Publish the initial TypeScript/npm scaffold. The lifecycle commands and V3
   installation templates were not implemented in this release.
+
+## 1.6.0-rc.1 — local validation candidate (unpublished)
+
+- Add explicit V9 compatible/allowlist build modes; new defaults are compatible,
+  while old contracts retain strict behavior and test boundaries remain enforced.
+- Add bounded graph analysis/cache, explicit project policy application and exact
+  generated-file deletion closures with unknown-action diagnostics.
+- Add inherited-test preflight, finite classified compatibility recovery, sealed
+  contract revisions and preserved original test/budget/deadline evidence.
+- Fix isolated task archival to read the sealed contract from its task worktree.

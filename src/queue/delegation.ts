@@ -1,3 +1,4 @@
+import { continuityVersion } from "./contract-protocol.js";
 import type { Draft, DraftInput, QueueDocument } from "./queue.js";
 import { invariant, sha256 } from "./storage.js";
 
@@ -48,7 +49,7 @@ export function validateDelegationGrant(grant: DelegationGrant): void {
       /^(?::[A-Za-z0-9_.-]+)+$/.test(t.gradleTask) && /^[A-Za-z0-9_.$#*-]+$/.test(t.filter)), "Invalid delegated test targets");
   invariant(grant.workspaceStrategy === "isolatedWorktree" && grant.commitPolicy === "autoCommit", "Invalid delegated execution strategy");
   invariant(Number.isFinite(Date.parse(grant.expiresAt)) && Date.parse(grant.cleanupExpiresAt) > Date.parse(grant.expiresAt), "Invalid delegation deadlines");
-  invariant(grant.policies && Object.keys(grant.policies).sort().join(",") === [...policyKeys].sort().join(","), "Delegation must explicitly bind every execution policy");
+  invariant(grant.policies && Object.keys(grant.policies).sort().join(",") === [...policyKeys, ...["buildPolicy", "compatibility", "revisionPolicy"].filter(key => Object.hasOwn(grant.policies, key))].sort().join(","), "Delegation must explicitly bind every execution policy");
 }
 export function delegationRecord(document: QueueDocument, id: string, at = Date.now()): DelegationRecord {
   const record = document.delegations?.find(r => r.grant.id === id);
@@ -86,7 +87,7 @@ export function checkDelegatedDraft(record: DelegationRecord, input: DraftInput,
   const g = record.grant, c = input.contract, v = c.verification as Record<string, unknown>;
   invariant(context.id === g.id && context.sessionID === record.sessionID && context.messageID.length > 0 && !record.consumedAt,
     "Delegated draft requires the bound native change session");
-  invariant(c.id === g.taskId && c.schemaVersion === 8 && input.planningHead === g.planningHead && input.targetBranch === g.targetBranch &&
+  invariant(c.id === g.taskId && continuityVersion(c.schemaVersion) && input.planningHead === g.planningHead && input.targetBranch === g.targetBranch &&
     input.workspaceStrategy === g.workspaceStrategy && input.commitPolicy === g.commitPolicy &&
     !input.notBefore && !input.dependsOn?.length && !input.verificationFallbackReason, "Delegated planning or scheduling scope changed");
   invariant(JSON.stringify(c.allowedPaths) === JSON.stringify(g.allowedPaths) &&
@@ -95,6 +96,9 @@ export function checkDelegatedDraft(record: DelegationRecord, input: DraftInput,
     modelContinuation: c.modelContinuation, maxFixLoops: c.maxFixLoops, deviceTestsRequired: c.deviceTestsRequired,
     verificationScope: v.scope ?? null, maxPreparationFixes: v.maxPreparationFixes, inventory: v.inventory };
   for (const key of policyKeys) invariant(canonical(actual[key as keyof typeof actual]) === canonical(g.policies[key]), `Delegated policy changed: ${key}`);
+  invariant(c.schemaVersion === 9 ? Object.hasOwn(g.policies, "buildPolicy") && canonical(c.buildPolicy) === canonical(g.policies.buildPolicy) : !Object.hasOwn(g.policies, "buildPolicy"), "Delegated build policy changed or missing");
+  invariant(canonical(c.revisionPolicy) === canonical(g.policies.revisionPolicy), "Delegated revision policy changed");
+  invariant(canonical(v.compatibility) === canonical(g.policies.compatibility), "Delegated compatibility policy changed");
   invariant(!v.supplementalTests, "Delegation does not authorize supplemental test revisions");
 }
 export function sealDelegatedDraft(record: DelegationRecord, draft: Draft, context: DelegationContext): void {

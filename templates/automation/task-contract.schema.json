@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:frankzhang2026:opencode-android-orchestrator:task-contract:v8",
+  "$id": "urn:frankzhang2026:opencode-android-orchestrator:task-contract:v9",
   "title": "Scheduled coding task contract",
   "type": "object",
   "additionalProperties": false,
@@ -261,7 +261,8 @@
         5,
         6,
         7,
-        8
+        8,
+        9
       ]
     },
     "id": {
@@ -614,6 +615,31 @@
               }
             }
           ]
+        },
+        "compatibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "maxAttempts",
+            "runtimeDiscovery"
+          ],
+          "properties": {
+            "version": {
+              "const": 1
+            },
+            "maxAttempts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "runtimeDiscovery": {
+              "enum": [
+                "none",
+                "approvedTargets"
+              ]
+            }
+          }
         }
       }
     },
@@ -814,6 +840,95 @@
           "maximum": 256
         }
       }
+    },
+    "buildPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "buildTaskAllowlistEnabled",
+        "policySha256",
+        "rules"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "buildTaskAllowlistEnabled": {
+          "type": "boolean"
+        },
+        "policySha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "rules": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "stage",
+              "entryTasks",
+              "sha256"
+            ],
+            "properties": {
+              "stage": {
+                "enum": [
+                  "focused",
+                  "build",
+                  "prepare"
+                ]
+              },
+              "entryTasks": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?::[A-Za-z0-9_.-]+)+$"
+                }
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "revisionPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "maxCompatibilityRevisions",
+        "maxSupplementalRevisions",
+        "autoWithinScope"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "maxCompatibilityRevisions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "maxSupplementalRevisions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "autoWithinScope": {
+          "type": "boolean"
+        }
+      }
     }
   },
   "allOf": [
@@ -826,7 +941,8 @@
               5,
               6,
               7,
-              8
+              8,
+              9
             ]
           }
         }
@@ -882,7 +998,8 @@
               5,
               6,
               7,
-              8
+              8,
+              9
             ]
           }
         }
@@ -907,7 +1024,8 @@
             "enum": [
               6,
               7,
-              8
+              8,
+              9
             ]
           }
         }
@@ -931,7 +1049,8 @@
           "schemaVersion": {
             "enum": [
               7,
-              8
+              8,
+              9
             ]
           }
         }
@@ -963,10 +1082,21 @@
         ]
       },
       "else": {
-        "not": {
-          "required": [
-            "continuity"
-          ]
+        "if": {
+          "properties": {
+            "schemaVersion": {
+              "not": {
+                "const": 9
+              }
+            }
+          }
+        },
+        "then": {
+          "not": {
+            "required": [
+              "continuity"
+            ]
+          }
         }
       }
     },
@@ -985,7 +1115,8 @@
           "schemaVersion": {
             "enum": [
               7,
-              8
+              8,
+              9
             ]
           }
         }
@@ -1000,7 +1131,10 @@
       "then": {
         "properties": {
           "schemaVersion": {
-            "const": 8
+            "enum": [
+              8,
+              9
+            ]
           }
         }
       }
@@ -1082,6 +1216,67 @@
                 }
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": {
+            "const": 9
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "buildPolicy"
+        ],
+        "properties": {
+          "verification": {
+            "required": ["scope"],
+            "properties": {
+              "scope": {"properties": {"version": {"const": 3}}}
+            }
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "buildPolicy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verification": {
+            "required": [
+              "compatibility"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "schemaVersion": {
+            "const": 9
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "revisionPolicy"
+        ]
+      },
+      "then": {
+        "properties": {
+          "schemaVersion": {
+            "const": 9
           }
         }
       }

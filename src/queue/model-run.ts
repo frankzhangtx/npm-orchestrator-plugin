@@ -1,3 +1,4 @@
+import { continuityVersion } from "./contract-protocol.js";
 import { appendFileSync, existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { assertAuthorized, type TaskQueue, type QueueDocument } from "./queue.js";
@@ -16,7 +17,7 @@ function owner(document: QueueDocument) {
   const item = document.items.find(candidate => candidate.key === active.key)!;
   assertAuthorized(item);
   invariant(!item.request && scopeAllows(document.runScope, item.key), "Model task is stopped or outside its run scope");
-  invariant(item.contract.schemaVersion === 8 && item.contract.modelContinuation, "Explicit V8 model policy approval required");
+  invariant(continuityVersion(item.contract.schemaVersion) && item.contract.modelContinuation, "Explicit V8 model policy approval required");
   return { active, item, policy: item.contract.modelContinuation as unknown as ModelPolicy };
 }
 function fileHash(file: string): string | null {

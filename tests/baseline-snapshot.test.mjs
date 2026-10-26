@@ -192,3 +192,70 @@ for (const regression of [false, true]) test(`explicit baseline executes focused
     assert.equal(f.phase('check').valid, true);
   } finally { cp.spawnSync = spawn; f.cleanup(); }
 });
+
+test('V9 source mapping resolves ordinary inherited methods without inventing parent runtime identities',()=>{
+ const sources={
+  'Base.kt':'package example\nopen class Base { @Test fun inherited() { check(true) } }',
+  'Child.kt':'package example\nclass Child : Base() { @Test fun behavior() { check(false) } }',
+ };
+ const mapped=describeTestSource(sources['Child.kt'],'Child.kt',{sources});
+ assert.equal(mapped.mapping,'ordinary-tests');assert.equal(mapped.className,'example.Child');
+ assert.deepEqual(mapped.methods,['behavior','inherited']);assert.deepEqual(mapped.ancestors,['example.Base']);
+ assert.equal(describeTestSource(sources['Child.kt'],'Child.kt').mapping,'unsupported');
+ assert.equal(describeTestSource(sources['Child.kt'],'Child.kt',{sources:{}}).mapping,'unsupported');
+ sources['Base.kt']='package example\nopen class Base { @Before fun setup() {} }';
+ assert.deepEqual(describeTestSource(sources['Child.kt'],'Child.kt',{sources}).methods,['behavior']);
+ sources['Base.kt']='package example\nopen class Base { @ParameterizedTest fun inherited(x: Int) {} }';
+ assert.equal(describeTestSource(sources['Child.kt'],'Child.kt',{sources}).mapping,'unsupported');
+ sources['Base.kt']='package example\nopen class Base : Child() {}';
+ assert.equal(describeTestSource(sources['Child.kt'],'Child.kt',{sources}).mapping,'unsupported');
+});
+
+test('V9 executes inherited regression methods in a new child while preserving the parent source and all GREEN identities',()=>{
+ const f=setup();try {
+  const parent=original.replace('class ExistingTest','open class BaseTest');
+  writeFileSync(f.testFile,parent);
+  command(f.root,['add','.']);command(f.root,['commit','-qm','Use existing test base']);
+  f.contract.schemaVersion=9;
+  f.contract.buildPolicy={version:1,buildTaskAllowlistEnabled:false,policySha256:null,rules:[]};
+  f.contract.targetTests[0].filter='ChildTest';f.contract.verification.cases[0].test.className='ChildTest';f.save();
+  f.capture();
+  writeFileSync(join(f.root,'app/src/test/java/ChildTest.kt'),'import org.junit.Test\nclass ChildTest : BaseTest() { @Test fun `approved behavior`() { check(false) } }\n');
+  const red=f.phase('red');assert.equal(red.valid,true);
+  assert.equal(red.baselineTestsExecuted,false);
+  assert.equal(readFileSync(f.testFile,'utf8'),parent);
+  assert(red.cases.some(item=>item.name==='legacy' && item.className==='ChildTest'));
+  writeFileSync(f.product,'class ImplementedFeature {}\n');
+  assert.equal(f.phase('green').valid,true);
+  writeFileSync(f.testFile,parent.replace('check(true)','check(false)'));
+  assert.throws(()=>f.phase('check'),expected('EVIDENCE_CHANGED'));
+ }finally{f.cleanup();}
+});
+
+test('V9 bounded runtime discovery observes dynamic identities without inventing prior baseline results',()=>{
+ const f=setup();try {
+  f.contract.schemaVersion=9;
+  f.contract.buildPolicy={version:1,buildTaskAllowlistEnabled:false,policySha256:null,rules:[]};
+  f.contract.verification.compatibility={version:1,maxAttempts:2,runtimeDiscovery:'approvedTargets'};
+  f.contract.targetTests[0].filter='DynamicTest';f.contract.verification.cases[0].test.className='DynamicTest';
+  f.contract.verification.cases.push({id:'OBSERVE-LEGACY',criterion:1,intent:'observe',before:'observe',after:'pass',source:'userRequirement',test:{target:0,className:'DynamicTest',name:'legacy'}});
+  f.save();f.capture();
+  writeFileSync(join(f.root,'app/src/test/java/DynamicTest.kt'),'import org.junit.Test\n@RunWith(Parameterized::class) class DynamicTest { @Test fun legacy() {} @Test fun `approved behavior`() {} }\n');
+  const red=f.phase('red');assert.equal(red.valid,true);assert.equal(red.baselineTestsExecuted,false);
+  const identities=JSON.parse(readFileSync(join(f.evidence,red.attemptPath,'runtime-identities.json'),'utf8'));
+  assert.equal(identities.testsExecuted,true);assert.equal(identities.baselinePassingClaim,false);
+  assert.deepEqual(identities.targets,f.contract.targetTests);
+  writeFileSync(f.product,'class ImplementedFeature {}\n');assert.equal(f.phase('green').valid,true);
+ }finally{f.cleanup();}
+});
+
+test('V9 recognizes runner class literals and typed constructors in ordinary test bases',()=>{
+ const sources={
+  'BaseUnitTest.kt':'package example\n@RunWith(MockitoJUnitRunner::class) abstract class BaseUnitTest(dispatcher: TestDispatcher = UnconfinedTestDispatcher()) { @Rule val rule = TestRule() }',
+  'FeatureTest.kt':'package example\n@RunWith(MockitoJUnitRunner::class) class FeatureTest : BaseUnitTest() { @Test fun behavior() {} }',
+  'RobolectricTest.kt':'package example\n@RunWith(RobolectricTestRunner::class) class RobolectricTest { @Test fun renders() {} }'
+ };
+ assert.deepEqual(describeTestSource(sources['BaseUnitTest.kt'],'BaseUnitTest.kt',{sources}).methods,[]);
+ assert.deepEqual(describeTestSource(sources['FeatureTest.kt'],'FeatureTest.kt',{sources}).methods,['behavior']);
+ assert.deepEqual(describeTestSource(sources['RobolectricTest.kt'],'RobolectricTest.kt',{sources}).methods,['renders']);
+});

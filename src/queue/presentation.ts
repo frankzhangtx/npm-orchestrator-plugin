@@ -39,7 +39,8 @@ function preview(value: unknown, depth = 2): unknown {
 
 const SUMMARY_KEYS = ["valid", "state", "reasonCode", "decision", "verificationExitCode", "fullTestsExecuted", "affectedTestsExecuted", "mode", "variants", "affectedModules", "selectedVariants", "tasks", "phase",
   "testSelection", "selectedTestsExecuted", "reusedFrom", "summary", "originalBranchDrifted", "evidence", "bindingChecks", "reviewSummary", "elapsedSeconds",
-  "schemaVersion", "title", "acceptanceCriteria", "allowedPaths", "lastFailure", "waitingReason"];
+  "schemaVersion", "title", "acceptanceCriteria", "allowedPaths", "lastFailure", "failure", "waitingReason",
+  "lineageVersion", "parentKey", "executionDeadline", "preparationUsed", "compatibilityFailures", "invalidatedEvidence"];
 function resourceSummary(value: unknown): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const object = value as Record<string, unknown>;
@@ -50,10 +51,16 @@ function resourceSummary(value: unknown): unknown {
 export function compactTaskDetails(details: Details): Details {
   const fields = ["key", "taskId", "version", "state", "digest", "targetBranch", "planningHead", "currentTargetHead",
     "workspaceStrategy", "commitPolicy", "taskRoot", "runId", "sealedDiff", "candidateId", "completedCommit",
-    "contractSha256", "planSha256", "recordedState", "progress", "verificationFallbackReason"];
+    "contractSha256", "planSha256", "recordedState", "progress", "verificationFallbackReason", "verificationBudgets"];
   const result: Details = Object.fromEntries(fields.map(key => [key, details[key]]));
   result.format = "task-summary-v1";
   result.pushed = false;
+  const contract = details.contract as Record<string, unknown>;
+  const buildPolicy = contract.buildPolicy as {buildTaskAllowlistEnabled:boolean}|undefined;
+  result.buildMode = contract.schemaVersion === 9 ? (buildPolicy?.buildTaskAllowlistEnabled ? "allowlist" : "compatible") : "legacyStrict";
+  const revision = details.revision as Record<string, unknown>|undefined;
+  if (revision) result.revision = Object.fromEntries(["parentKey", "lineageVersion", "kind", "preauthorized", "compatibilityUsed", "supplementalUsed", "executionDeadline"]
+    .map(key => [key, revision[key]]));
   const readiness = details.precondition as Record<string, unknown> | undefined;
   if (readiness) result.readiness = { state: readiness.state, reasonCode: readiness.reasonCode, checkedAt: readiness.checkedAt,
     planningHead: readiness.planningHead, observedHead: readiness.observedHead, codingStarted: false, workspaceCreated: false,

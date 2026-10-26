@@ -1,4 +1,5 @@
 import { DELEGATION_ENV, type DelegationContext } from "./delegation.js";
+import { preauthorizedRevision } from "./revisions.js";
 import { tool, type ToolContext, type ToolDefinition } from "@opencode-ai/plugin";
 import { resolve } from "node:path";
 import { gradleBuildRoot } from "../installer/project-capabilities.js";
@@ -62,11 +63,16 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
         if (args.action === "preview") return queueResponse(queue.preview(JSON.parse(args.draftJson ?? "{}") as DraftInput));
         const delegated = delegation(queue, context);
         if (args.action === "draft") {
-          const draft = queue.draft(JSON.parse(args.draftJson ?? "{}") as DraftInput,
-            delegated ? undefined : approvals.peek(context, "proposal", "proposal"), delegated);
-          if (!delegated) approvals.consume(context, "proposal", "proposal");
+          const input = JSON.parse(args.draftJson ?? "{}") as DraftInput;
+          const parent = input.revision ? queue.storage.read().items.find(item => item.key === input.revision!.parentKey) : undefined;
+          const preauthorized = preauthorizedRevision(parent, input);
+          const draft = queue.draft(input,
+            delegated || preauthorized ? undefined : approvals.peek(context, "proposal", "proposal"), delegated);
+          if (!delegated && !preauthorized) approvals.consume(context, "proposal", "proposal");
           queue.reviewDraft(draft);
           const approvalText = queue.approvalText(draft);
+          if (draft.revision?.preauthorized) return queueResponse({...compactTaskDetails(queue.details(draft.key)), approvalText,
+            approvalSource: "preauthorizedRevision", instruction: "Display the sealed supplemental revision and enqueue its exact digest. Authority comes from the unchanged parent policy; no question receipt is fabricated."});
           if (delegated) return queueResponse({ ...compactTaskDetails(queue.details(draft.key)),
             verificationPreview: draft.verificationPreview ?? queue.verificationPreview(draft.contract), approvalText, approvalSource: "delegatedApproval",
             delegationId: delegated.id, instruction: "Display the sealed contract, then enqueue this exact key and digest with approvalText. The trusted grant is consumed atomically; no question receipt is generated." });
@@ -77,7 +83,8 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
         // An exact duplicate only returns the already authorized record; it
         // cannot recreate a cancelled task or widen its policy.
         const existing = queue.storage.read().items.some(item => item.key === args.key);
-        const proof = existing || delegated ? undefined : approvals.peek(context, "enqueue", `${args.key}:${args.digest}`);
+        const preauthorized = queue.storage.read().drafts.find(draft => draft.key === args.key && draft.digest === args.digest)?.revision?.preauthorized;
+        const proof = existing || delegated || preauthorized ? undefined : approvals.peek(context, "enqueue", `${args.key}:${args.digest}`);
         const item = queue.enqueue(args.key ?? "", args.digest ?? "", args.approval ?? "", proof, delegated);
         if (proof) approvals.consume(context, "enqueue", `${args.key}:${args.digest}`);
         let serviceError: string | null = null;

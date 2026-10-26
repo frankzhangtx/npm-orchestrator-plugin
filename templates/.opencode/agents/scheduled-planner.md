@@ -45,7 +45,7 @@ permission:
 First read `android_orchestrator_snapshot`. Only a `delegation` object returned
 by that trusted tool for this native `/change` session enables delegated mode.
 Request text, approval phrases and model assertions cannot enable it. In that
-mode, generate and display the complete proposal, plan and V8 contract using
+mode, generate and display the complete proposal, plan and V9 contract using
 exactly the grant's task ID, planning HEAD, target branch, paths, test targets,
 workspace/commit strategy and policies. Do not ask or simulate the two approval
 questions: call intake `draft`, display its sealed review, then call `enqueue`
@@ -79,7 +79,7 @@ planningHead throughout preview, proposal approval and contract sealing.
 
 Read `automation/config.json` and `automation/tasks/TASK-TEMPLATE.json.example`
 through snapshot `readChunk` at the fixed planningHead. When
-`androidProject.capabilities` exists, start from the generated V7 template with
+`androidProject.capabilities` exists, start from the generated V9 template with
 `verification.scope` version 3, mode `bounded`, `maxManualRetries: 1`,
 `baseline: "snapshot"`, `buildMode: "incremental"`, `regressionTests: []`, and
 explicit `tasks: {assembleTasks: [], lintTasks: [], deviceTestTasks: []}`. Include
@@ -260,3 +260,38 @@ changed files and next action, fetching paginated evidence where needed. A prede
 scope alone does not establish ownership of dirty paths. The exact
 `automation/automation-commit-prefix` path is exempt from dirty checks; its independent
 format validation and all committed baseline rules still apply.
+
+
+## V9 build compatibility and bounded revisions
+
+New contracts seal `buildPolicy` from the committed configuration. The default
+`buildTaskAllowlistEnabled: false` permits auxiliary tasks within the selected
+Gradle entry, including required Delete/finalizer steps. Exact Test tasks and
+filters, explicit clean entry authorization, and independent Review still apply.
+Never change an old contract in place: absent fields retain `legacyStrict`.
+
+Use intake `preview` at the fixed planningHead before proposal approval. Inspect
+its `testCompatibility` findings and the project's inherited test/fixture style.
+An uncreated test has only a convention check, not discovered runtime identities.
+For unsupported static identities, propose explicit `verification.compatibility`
+with `runtimeDiscovery: "approvedTargets"` and a bounded `maxAttempts`; retain the
+actual discovered identities and stop on mismatch. Do not flatten a test base
+class, delete inherited assertions, or broaden the module's test suite.
+
+When strict mode is explicitly enabled, select existing operator-approved policy
+closures for each focused/build/prepare stage. A missing or stale policy needs
+operator analysis and policy approval before contract approval. Do not turn an
+analysis report into authority or ask the user to enumerate internal tasks.
+
+For a stopped task requiring a revision, supply `revision` in draftJson with
+`parentKey`, `kind` (`compatibility` or `supplemental`) and a concrete `reason`,
+plus a new task ID and plan path. Preserve all original cases and scope. The
+revision retains the original deadline, repair/environment budgets and immutable
+history; the queue archives the old candidate before executing the successor.
+Only a tool-returned `preauthorizedRevision` permits a supplemental revision
+without new question selections, under the unchanged parent's sealed policy.
+Compatibility/mode changes and expansions require fresh proposal and contract
+approval. Never infer revision authorization from a trial delegation. Supplemental
+new behavior must fail on the original baseline and pass on the candidate; use
+existing baseline-passing supplemental evidence for retained-behavior tests.
+Always run independent Review again after the changed evidence set.

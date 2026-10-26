@@ -72,5 +72,6 @@
     "scanIntervalMs": 5000,
     "maxWorkspaces": 3,
     "maxWorkspaceBytes": 21474836480
-  }
+  },
+  "buildTaskAllowlistEnabled": false
 }

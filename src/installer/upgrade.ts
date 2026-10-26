@@ -738,6 +738,7 @@ interface ConfiguredAdaptiveOptions {
   moduleScope?: ModuleScope;
   primaryModule?: string;
   gradleVerification?: GradleVerificationConfiguration;
+  buildTaskAllowlistEnabled?: boolean;
   lintEnabled?: boolean;
   unitTestsEnabled?: boolean;
   longCommandTimeoutMs?: number;
@@ -768,6 +769,7 @@ function configuredAdaptiveOptions(
     androidProject?: { moduleScope?: unknown; primaryModule?: unknown; capabilities?: import("./project-capabilities.js").ProjectCapabilities };
     gradleVerification?: unknown;
     commitMessagePrefixMode?: unknown;
+    buildTaskAllowlistEnabled?: unknown;
     lintEnabled?: unknown;
     unitTestsEnabled?: unknown;
     longCommandTimeoutMs?: unknown;
@@ -813,6 +815,10 @@ function configuredAdaptiveOptions(
   if (value.gradleVerification !== undefined) {
     configured.gradleVerification =
       value.gradleVerification as GradleVerificationConfiguration;
+  }
+  if (value.buildTaskAllowlistEnabled !== undefined) {
+    if (typeof value.buildTaskAllowlistEnabled !== "boolean") throw new ProjectUpgradeError("INSTALLATION_INVALID", "buildTaskAllowlistEnabled must be boolean");
+    configured.buildTaskAllowlistEnabled = value.buildTaskAllowlistEnabled;
   }
   if (value.lintEnabled !== undefined) {
     if (typeof value.lintEnabled !== "boolean") {
@@ -1218,6 +1224,7 @@ export function planProjectUpgrade(
   if (gradleVerification !== undefined) {
     adaptiveOptions.gradleVerification = gradleVerification;
   }
+  if (configured.buildTaskAllowlistEnabled !== undefined) adaptiveOptions.buildTaskAllowlistEnabled = configured.buildTaskAllowlistEnabled;
   if (configured.lintEnabled !== undefined) {
     adaptiveOptions.lintEnabled = configured.lintEnabled;
   }

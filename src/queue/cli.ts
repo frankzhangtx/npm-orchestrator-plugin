@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {verifyRevisionSnapshot, revisionBudget} from "./revisions.js";
 import { runQueuedModel } from "./model-run.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -48,6 +49,18 @@ export async function queueCli(args: string[]): Promise<unknown> {
   if (action === "_model-run") {
     invariant(values.length === 4, "Invalid model bridge invocation");
     return runQueuedModel(queue, values[0]!, values[1]!, Number(values[2]), Number(values[3]));
+  }
+  if (action === "_revision-budget") {
+    const document=queue.storage.read(),active=document.active;
+    invariant(active?.id===process.env.AUTOMATION_QUEUE_RUN_ID && active?.worker && isAlive(active.worker) &&
+      active.supervision?.state==="RUNNING" && active.supervision.token===process.env.AUTOMATION_WORKER_TOKEN,"Revision evidence requires its supervised Worker");
+    const item=document.items.find(item=>item.key===active.key)!;
+    if (!item.revision) return {revision: null};
+    invariant(Date.now()<item.revision.executionDeadline,"Revision execution deadline exhausted");
+    const expected=revisionBudget(item.revision,verifyRevisionSnapshot(queue.storage.runtime,item.revision));
+    const file=join(queue.storage.runtime,"evidence",item.taskId,"revision-budget.json");
+    invariant(JSON.stringify(JSON.parse(readFileSync(file,"utf8")))===JSON.stringify(expected),"Revision budget changed");
+    return {sha256:sha256(readFileSync(file)),authorizationDigest:item.digest};
   }
   if (action === "_stage-record") {
     const [phase, previous, next] = values;

@@ -23,7 +23,7 @@ const automationRoot = join(templatesRoot, "scripts", "automation");
 const expectedHashes = new Map([
   [
     "scripts/automation/abort-task.sh",
-    "6c4ba86055d79887ad70fb7ca5d45ea7eaed57ac2527a30ea09541a9fe761ece",
+    "98e1716213d106b08dc4644a15b8897e254484815cd52db687f7f52cc77600bd",
   ],
   [
     "scripts/automation/accept-and-integrate.sh",
@@ -59,7 +59,7 @@ const expectedHashes = new Map([
   ],
   [
     "scripts/automation/orchestrate-task.sh",
-    "5fd14c8f2a97e96a99b1d4ac776dc457dd1dc27519b0d84d7f7adae662b726ee",
+    "e6cde36d397022ce2397f5488dcaf1b651d82236ac12aff4b0e009332af3c0f4",
   ],
   [
     "scripts/automation/preflight.sh",

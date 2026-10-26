@@ -12,14 +12,22 @@ function cleanTasks(contract) {
     .concat(...Object.values(scope.tasks));
   return [...new Set(tasks.map(t => `${t.slice(0, t.lastIndexOf(":"))}:clean`))].sort();
 }
-function gradleArguments(contract, requestedTasks, config) {
+function gradleArguments(contract, requestedTasks, config, root, stage = "focused") {
   if (!bounded(contract)) return [];
   const allowedTests = [...contract.targetTests, ...contract.verification.scope.regressionTests].map(t => t.gradleTask);
   const allowedOther = Object.values(contract.verification.scope.tasks).flat();
   const cleanup = contract.verification.scope.buildMode === "clean" ? cleanTasks(contract) : [];
   assert(requestedTasks.length > 0 && requestedTasks.every(t => [...allowedTests, ...allowedOther, ...cleanup].includes(t)),
     "Requested Gradle task exceeds the sealed verification boundary");
-  return ["--build-cache", "--no-configuration-cache", "--init-script", path.join(__dirname, "bounded.init.gradle"),
+  const mode = require("./contract-protocol.cjs").buildMode(contract);
+  let policyArgs = [];
+  if (mode === "allowlist") {
+    assert(root, "Allowlist execution requires a verified workspace root");
+    const buildRoot = require("./project.cjs").gradleBuildRoot(config, root);
+    const rules = require("./build-policy.cjs").runtimeRules(contract, root, buildRoot, requestedTasks, stage);
+    policyArgs = ["--init-script", path.join(__dirname, "build-graph.init.gradle"), `-Dorchestrator.buildRules=${JSON.stringify(rules)}`];
+  }
+  return [...policyArgs, `-Dorchestrator.buildMode=${mode}`, "--build-cache", "--no-configuration-cache", "--init-script", path.join(__dirname, "bounded.init.gradle"),
     `-Dorchestrator.allowedTests=${JSON.stringify(requestedTasks.filter(t => allowedTests.includes(t)))}`,
     `-Dorchestrator.allowedClean=${JSON.stringify(requestedTasks.filter(t => cleanup.includes(t)))}`,
     `-Dorchestrator.requestedVerification=${JSON.stringify(requestedTasks)}`,
@@ -48,7 +56,7 @@ function prepareBuild(contractFile, configFile, root, evidence) {
   fs.writeFileSync(file, JSON.stringify(record, null, 2) + "\n", { flag: "wx", mode: 0o600 });
   if (mode === "clean") {
     const buildRoot = require("./project.cjs").gradleBuildRoot(config, root);
-    const args = [...record.tasks, ...gradleArguments(contract, record.tasks, config), "--console=plain",
+    const args = [...record.tasks, ...gradleArguments(contract, record.tasks, config, root, "prepare"), "--console=plain",
       ...(process.env.AUTOMATION_WORKER_TOKEN ? ["--no-daemon"] : [])];
     const log = path.join(evidence, "build-preparation.log"), fd = fs.openSync(log, "wx", 0o600);
     let result;
@@ -77,7 +85,7 @@ function runBuildTasks(contractFile, configFile, root, evidence, tasks) {
   const buildRoot = project.gradleBuildRoot(config, root);
   const runtime = read(path.join(evidence, "test-manifest.json")).runtime;
   const environment = project.buildEnvironmentBinding(buildRoot, runtime);
-  const args = [...tasks, ...gradleArguments(contract, tasks, config), "--console=plain", "--init-script", path.join(__dirname, "runtime.init.gradle"),
+  const args = [...tasks, ...gradleArguments(contract, tasks, config, root, "build"), "--console=plain", "--init-script", path.join(__dirname, "runtime.init.gradle"),
     ...(process.env.AUTOMATION_WORKER_TOKEN ? ["--no-daemon"] : [])];
   const result = cp.spawnSync(path.join(buildRoot, "gradlew"), args, { cwd: buildRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const output = (result.stdout ?? "") + (result.stderr ?? ""); process.stdout.write(output);

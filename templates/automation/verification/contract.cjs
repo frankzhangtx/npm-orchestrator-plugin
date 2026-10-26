@@ -17,12 +17,19 @@ function validateContract(contract, config) {
   assert(fields(contract, ["schemaVersion", "id", "title", "designApproved", "planPath", "ambiguityPolicy",
     "maxFixLoops", "maxChangedFiles", "allowedPaths", "forbiddenPaths", "allowedWorkflowSkills",
     "acceptanceCriteria", "nonGoals", "targetTests", "deviceTestsRequired", "testPolicy", "verification"],
-    contract.schemaVersion === 8 ? ["testPolicyReason", "recovery", "execution", "stageRecovery", "continuity", "modelContinuation"] : contract.schemaVersion === 7 ? ["testPolicyReason", "recovery", "execution", "stageRecovery"] : contract.schemaVersion === 6 ? ["testPolicyReason", "recovery", "execution"] : contract.schemaVersion === 5 ? ["testPolicyReason", "recovery"] : ["testPolicyReason"]), "Invalid inventory contract fields");
-  assert([4, 5, 6, 7, 8].includes(contract.schemaVersion) && /^TASK-[A-Z0-9-]+$/.test(contract.id), "Invalid inventory contract identity");
+    contract.schemaVersion === 9 ? ["testPolicyReason", "recovery", "execution", "stageRecovery", "continuity", "modelContinuation", "buildPolicy", "revisionPolicy"] : contract.schemaVersion === 8 ? ["testPolicyReason", "recovery", "execution", "stageRecovery", "continuity", "modelContinuation"] : contract.schemaVersion === 7 ? ["testPolicyReason", "recovery", "execution", "stageRecovery"] : contract.schemaVersion === 6 ? ["testPolicyReason", "recovery", "execution"] : contract.schemaVersion === 5 ? ["testPolicyReason", "recovery"] : ["testPolicyReason"]), "Invalid inventory contract fields");
+  assert(require("./contract-protocol.cjs").inventoryVersion(contract.schemaVersion) && /^TASK-[A-Z0-9-]+$/.test(contract.id), "Invalid inventory contract identity");
+  require("./contract-protocol.cjs").buildMode(contract);
+  if (contract.revisionPolicy !== undefined) {
+    const p=contract.revisionPolicy;
+    assert(contract.schemaVersion===9 && fields(p,["version","maxCompatibilityRevisions","maxSupplementalRevisions","autoWithinScope"]) &&
+      p.version===1 && Number.isInteger(p.maxCompatibilityRevisions) && p.maxCompatibilityRevisions>=0 && p.maxCompatibilityRevisions<=2 &&
+      Number.isInteger(p.maxSupplementalRevisions) && p.maxSupplementalRevisions>=0 && p.maxSupplementalRevisions<=1 && typeof p.autoWithinScope==="boolean", "Invalid bounded revision policy");
+  }
   if (contract.schemaVersion >= 5) require("./recovery.cjs").validateRecoveryPolicy(contract.recovery);
   if (contract.schemaVersion >= 6) require("./recovery.cjs").validateExecutionPolicy(contract.execution);
   if (contract.schemaVersion >= 7) require("./recovery.cjs").validateStageRecoveryPolicy(contract.stageRecovery);
-  if (contract.schemaVersion === 8) {
+  if (contract.schemaVersion === 8 || (contract.schemaVersion === 9 && contract.continuity !== undefined)) {
     const policy = contract.continuity;
     assert(fields(policy, ["version", "isolatedAutoIntegration", "planningRefresh", "planningInputs"]) && policy.version === 1 &&
       typeof policy.isolatedAutoIntegration === "boolean" && ["reject", "completedQueueTasks"].includes(policy.planningRefresh), "Invalid continuity policy");
@@ -33,7 +40,7 @@ function validateContract(contract, config) {
   }
   if (Object.hasOwn(contract, "modelContinuation")) {
     const p = contract.modelContinuation;
-    assert(contract.schemaVersion === 8 && fields(p, ["version", "maxContinuations", "maxCalls", "maxElapsedMs", "stepLimit"]) &&
+    assert(require("./contract-protocol.cjs").continuityVersion(contract.schemaVersion) && fields(p, ["version", "maxContinuations", "maxCalls", "maxElapsedMs", "stepLimit"]) &&
       p.version === 1 && Number.isInteger(p.maxContinuations) && p.maxContinuations >= 0 && p.maxContinuations <= 1 &&
       Number.isInteger(p.maxCalls) && p.maxCalls >= 1 && p.maxCalls <= 16 &&
       Number.isSafeInteger(p.maxElapsedMs) && p.maxElapsedMs >= 1000 && p.maxElapsedMs <= contract.execution.maxRunMs &&
@@ -67,13 +74,20 @@ function validateContract(contract, config) {
     assert(!targets.has(key), "Focused test targets must be unique"); targets.add(key);
   }
   const verification = contract.verification;
-  assert(fields(verification, ["version", "maxPreparationFixes", "cases", "inventory"], ["criteriaEvidence", "supplementalTests", "scope"]) && verification.version === 2, "Inventory verification requires verification version 2 with explicit inventory policy");
+  assert(fields(verification, ["version", "maxPreparationFixes", "cases", "inventory"], ["criteriaEvidence", "supplementalTests", "scope", ...(contract.schemaVersion === 9 ? ["compatibility"] : [])]) && verification.version === 2, "Inventory verification requires verification version 2 with explicit inventory policy");
   if (Object.hasOwn(verification, "scope")) {
     assert(contract.schemaVersion >= 7, "Impact verification requires V7 execution and recovery approval");
     require("./project.cjs").validateVerificationScope(verification.scope);
     assert(config.androidProject?.capabilities, "Impact verification requires refreshed Gradle discovery");
   }
+  if (verification.compatibility !== undefined) {
+    const policy = verification.compatibility;
+    assert(contract.schemaVersion === 9 && fields(policy, ["version", "maxAttempts", "runtimeDiscovery"]) &&
+      policy.version === 1 && Number.isInteger(policy.maxAttempts) && policy.maxAttempts >= 0 && policy.maxAttempts <= 2 &&
+      ["none", "approvedTargets"].includes(policy.runtimeDiscovery), "Invalid finite compatibility policy");
+  }
   const bounded = verification.scope?.version === 3;
+  assert(contract.schemaVersion !== 9 || bounded, "V9 requires bounded verification scope");
   const baselineExecuted = !bounded || verification.scope.baseline === "execute";
   if (bounded) {
     require("./bounded-scope.cjs").validateTargets(contract.targetTests, "targetTests", false);

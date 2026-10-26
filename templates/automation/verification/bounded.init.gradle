@@ -11,18 +11,20 @@ def allowedTests = new JsonSlurper().parseText(requestProperty('orchestrator.all
 def allowedClean = new JsonSlurper().parseText(requestProperty('orchestrator.allowedClean')) as Set
 def requestedVerification = new JsonSlurper().parseText(requestProperty('orchestrator.requestedVerification')) as Set
 def knownVerification = new JsonSlurper().parseText(requestProperty('orchestrator.knownVerification')) as Set
+def buildMode = gradle.startParameter.systemPropertiesArgs['orchestrator.buildMode'] ?: 'legacyStrict'
+if (!(buildMode in ['legacyStrict', 'compatible', 'allowlist'])) throw new GradleException('Invalid build policy mode')
 gradle.taskGraph.whenReady { graph ->
     if (gradle.startParameter.rerunTasks) {
         throw new GradleException('Bounded verification forbids --rerun-tasks')
     }
     graph.allTasks.each { task ->
-        if (knownVerification.contains(task.path) && !requestedVerification.contains(task.path)) {
+        if (buildMode == 'legacyStrict' && knownVerification.contains(task.path) && !requestedVerification.contains(task.path)) {
             throw new GradleException('Verification task exceeds approved scope: ' + task.path)
         }
         if (task instanceof Test && !allowedTests.contains(task.path)) {
             throw new GradleException('Test task exceeds approved verification scope: ' + task.path)
         }
-        if ((task instanceof Delete || task.name.startsWith('clean')) && !allowedClean.contains(task.path)) {
+        if (buildMode == 'legacyStrict' && (task instanceof Delete || task.name.startsWith('clean')) && !allowedClean.contains(task.path)) {
             throw new GradleException('Cleanup requires explicit approval: ' + task.path)
         }
     }

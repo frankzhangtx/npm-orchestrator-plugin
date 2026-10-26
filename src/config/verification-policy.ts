@@ -12,6 +12,7 @@ export const DEFAULT_UNIT_TESTS_ENABLED = true;
 
 export interface VerificationPolicy {
   commitMessagePrefixMode: CommitMessagePrefixMode;
+  buildTaskAllowlistEnabled: boolean;
   lintEnabled: boolean;
   unitTestsEnabled: boolean;
 }
@@ -90,6 +91,7 @@ export function matchesManifestModuloVerificationPolicy(
     return false;
   }
   if (
+    (parsed.buildTaskAllowlistEnabled !== undefined && typeof parsed.buildTaskAllowlistEnabled !== "boolean") ||
     typeof parsed.lintEnabled !== "boolean" ||
     typeof parsed.unitTestsEnabled !== "boolean" ||
     (parsed.commitMessagePrefixMode !== undefined &&
@@ -117,11 +119,13 @@ export function matchesManifestModuloVerificationPolicy(
   for (const policyCandidate of queueCandidates) {
     for (const commitMessagePrefixMode of prefixModes) {
       for (const unitTestsEnabled of states) {
+        for (const buildTaskAllowlistEnabled of states) {
         for (const lintEnabled of states) {
           const candidate = { ...policyCandidate };
           setOptionalCommitMessagePrefixMode(candidate, commitMessagePrefixMode);
           setOptionalBoolean(candidate, "unitTestsEnabled", unitTestsEnabled);
           setOptionalBoolean(candidate, "lintEnabled", lintEnabled);
+          setOptionalBoolean(candidate, "buildTaskAllowlistEnabled", buildTaskAllowlistEnabled);
           const rendered = Buffer.from(`${JSON.stringify(candidate, null, 2)}\n`);
           if (
             (rendered.byteLength === expected.size && sha256(rendered) === expected.sha256) ||
@@ -131,6 +135,7 @@ export function matchesManifestModuloVerificationPolicy(
             return true;
           }
         }
+      }
       }
     }
   }

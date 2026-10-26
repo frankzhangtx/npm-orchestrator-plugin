@@ -52,11 +52,15 @@ function tokens(source) {
   }
   return result;
 }
-function splitClass(source) {
-  const parsed = tokens(source), values = parsed.map(item => item.value), classIndex = values.indexOf("class");
+function classDeclaration(values) {
+  return values.findIndex((value, index) => value === "class" && ![":", "."].includes(values[index - 1]) &&
+    /^[A-Za-z_$][A-Za-z_$0-9]*$/.test(values[index + 1] ?? ""));
+}
+function splitClass(source, allowInheritance = false) {
+  const parsed = tokens(source), values = parsed.map(item => item.value), classIndex = classDeclaration(values);
   if (classIndex < 0 || values.slice(0, classIndex).includes("object")) fail("Only an additive edit to an existing Java/Kotlin test class can be established without running its baseline");
   const open = values.indexOf("{", classIndex);
-  if (open < 0 || values.slice(classIndex, open).some(value => [":", "extends", "implements"].includes(value)))
+  if (open < 0 || (!allowInheritance && values.slice(classIndex, open).some(value => [":", "extends", "implements"].includes(value))))
     fail("Cannot establish inherited test definitions from a source snapshot alone");
   let depth = 1, close = open + 1;
   for (; close < values.length && depth; close++) {
@@ -143,13 +147,13 @@ function validateTestAdditions(before, after, file) {
   if (names.some(name => old.body.includes(name))) fail("An appended method may replace or shadow an existing test definition");
   return { addedMethods: names.map(name => name.startsWith("`") ? name.slice(1, -1) : name), formattingOnly: false };
 }
-function describeTestSource(source, file) {
+function describeTestSource(source, file, options = {}) {
   if (![".java", ".kt"].includes(path.extname(file))) return null;
   try {
-    const parsed = tokens(source), shape = splitClass(source), values = parsed.map(item => item.value);
+    const parsed = tokens(source), shape = splitClass(source, Boolean(options.sources)), values = parsed.map(item => item.value);
     if (shape.tail.slice(1).some(value => value !== ";")) fail("Multiple top-level test declarations cannot be mapped safely from a source snapshot");
     if (shape.imports.some(declaration => declaration.includes("as"))) fail("Aliased test annotations require explicit identity review");
-    const classIndex = values.indexOf("class"), simpleName = values[classIndex + 1];
+    const classIndex = classDeclaration(values), simpleName = values[classIndex + 1];
     if (!/^[A-Za-z_$][A-Za-z_$0-9]*$/.test(simpleName ?? "")) fail("Unsupported test class name");
     const packageIndex = values.indexOf("package");
     let packageName = "";
@@ -187,10 +191,46 @@ function describeTestSource(source, file) {
         fail("Cannot establish ordinary test method identity");
       methods.push(name.startsWith("`") ? name.slice(1, -1) : name);
     }
-    return { path: file, mapping: "ordinary-tests", className: packageName ? `${packageName}.${simpleName}` : simpleName, methods };
+    const className = packageName ? `${packageName}.${simpleName}` : simpleName;
+    const inheritance = values.slice(classIndex + 2, values.indexOf("{", classIndex));
+    // Constructor parameter type annotations are not superclass declarations.
+    // Keep generic declarations conservative rather than guessing type bounds.
+    if (inheritance.includes("<")) fail("Generic test inheritance requires scoped runtime discovery");
+    let parentheses = 0;
+    const marker = inheritance.findIndex(value => {
+      if (value === "(") parentheses++;
+      if (value === ")") parentheses--;
+      return parentheses === 0 && [":", "extends", "implements"].includes(value);
+    });
+    let ancestors = [], inheritedMethods = [];
+    if (marker >= 0) {
+      const parentExpression = inheritance.slice(marker + 1).join("");
+      if (!/^[A-Za-z_$][A-Za-z0-9_.$]*(?:\([^{}]*\))?$/.test(parentExpression)) fail("Complex inheritance requires scoped runtime baseline discovery");
+      const parentName = parentExpression.replace(/\(.*$/, "");
+      const imports = shape.imports.map(parts => parts.filter(part => !["import", ";"].includes(part)).join(""));
+      const candidates = Object.entries(options.sources ?? {}).filter(([name, text]) => {
+        const declaration = /\bclass\s+([A-Za-z_$][A-Za-z0-9_$]*)/.exec(text);
+        if (!declaration || declaration[1] !== parentName.split(".").at(-1)) return false;
+        const pkg = /\bpackage\s+([A-Za-z_$][A-Za-z0-9_.$]*)/.exec(text)?.[1] ?? "";
+        const identity = pkg ? `${pkg}.${declaration[1]}` : declaration[1];
+        return parentName === identity || (pkg === packageName && !parentName.includes(".")) || imports.includes(identity);
+      });
+      if (candidates.length !== 1) fail("Test parent is missing or ambiguous; authorize an exact runtime baseline instead");
+      const [parentFile, parentSource] = candidates[0];
+      const visited = options.visited ?? [];
+      if (visited.includes(parentFile) || visited.length >= 16) fail("Cyclic or excessive test inheritance");
+      const parent = describeTestSource(parentSource, parentFile, {...options, visited: [...visited, file]});
+      if (parent?.mapping !== "ordinary-tests") fail("Parent test identity requires scoped runtime discovery");
+      if (parent.methods.some(method => methods.includes(method))) fail("Overriding inherited tests requires scoped runtime baseline verification");
+      inheritedMethods = parent.methods;
+      methods.push(...parent.methods); ancestors = [parent.className, ...(parent.ancestors ?? [])];
+    }
+    if (values.includes("Parameterized") || values.includes("ParameterizedTest") || values.includes("TestFactory")) fail("Dynamic or parameterized test identities require scoped runtime discovery");
+    return { path: file, mapping: "ordinary-tests", className, methods, ...(ancestors.length ? {ancestors, inheritedMethods} : {}) };
   } catch (error) { return { path: file, mapping: "unsupported", reason: error.message }; }
 }
-function assertTestSnapshotPreserved(root, baseline, current) {
+function assertTestSnapshotPreserved(root, baseline, current, allowInherited = false, runtimeDiscovery = false) {
+  const options = allowInherited ? {sources: Object.fromEntries(current.filter(item => /\.(java|kt)$/.test(item.path)).map(item => [item.path, fs.readFileSync(path.join(root,item.path), "utf8")]))} : {};
   const changes = [];
   for (const original of baseline.testSnapshot) {
     const candidate = current.find(item => item.path === original.path);
@@ -208,10 +248,19 @@ function assertTestSnapshotPreserved(root, baseline, current) {
     }
   }
   for (const item of current) if (!baseline.testSnapshot.some(original => original.path === item.path)) {
-    const definition = describeTestSource(fs.readFileSync(path.join(root, item.path), "utf8"), item.path);
-    if (definition?.mapping === "unsupported") fail("Cannot establish the new test source's generated case identities without widening the approved scope", [{ path: item.path, reason: definition.reason }]);
+    const definition = describeTestSource(fs.readFileSync(path.join(root, item.path), "utf8"), item.path, options);
+    if (definition?.mapping === "unsupported" && runtimeDiscovery) {
+      changes.push({path:item.path,beforeSha256:null,afterSha256:item.sha256,addedFile:true,runtimeDiscovery:true,reason:definition.reason});
+      continue;
+    }
+    if (definition?.mapping === "unsupported") {
+      try { fail("Cannot establish the new test source's generated case identities without widening the approved scope", [{ path: item.path, reason: definition.reason }]); }
+      catch (error) { if (allowInherited) error.code = "TEST_FRAMEWORK_COMPATIBILITY"; throw error; }
+    }
+    const inherited = (definition?.inheritedMethods ?? []).filter(method => baseline.sourceDefinitions.some(parent =>
+      parent.mapping === "ordinary-tests" && definition.ancestors.includes(parent.className) && parent.methods.includes(method)));
     changes.push({ path: item.path, beforeSha256: null, afterSha256: item.sha256, addedFile: true,
-      ...(definition ? { className: definition.className, addedMethods: definition.methods } : {}) });
+      ...(definition ? { className: definition.className, addedMethods: definition.methods?.filter(method => !inherited.includes(method)), inheritedMethods: inherited } : {}) });
   }
   return changes;
 }

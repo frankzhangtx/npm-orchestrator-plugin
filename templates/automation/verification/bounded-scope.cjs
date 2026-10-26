@@ -124,7 +124,7 @@ function selectBoundedVerification(config, contract, changedPaths, baseline, hel
         if (group && evidence.references.some(task => !scope.tasks[group].includes(task)))
             fail(`criterion evidence references a task outside the explicit ${group} envelope`);
     }
-    return { version: 3, mode: "bounded", baseline, scopePolicy: scope, changedPaths: paths,
+    return { ...(contract.schemaVersion === 9 ? { buildPolicy: contract.buildPolicy, auxiliaryBuildMode: require("./contract-protocol.cjs").buildMode(contract) } : {}), version: 3, mode: "bounded", baseline, scopePolicy: scope, changedPaths: paths,
         targetTests: contract.targetTests.map(target => ({ ...target })),
         cleanTasks: scope.buildMode === "clean" ? require("./bounded-execution.cjs").cleanTasks(contract) : [],
         affectedModules: [...selected.keys()].sort(), selectedVariants, reasons, buildDependencies: [...buildDependencies].sort(),

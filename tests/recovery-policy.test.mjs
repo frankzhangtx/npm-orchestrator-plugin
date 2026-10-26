@@ -91,3 +91,12 @@ test("zero budgets, recovery deadline and incomplete attempts stop new retries",
   record.attempts[0].state = "RUNNING";
   assert.match(retryDecision(recoveryPolicy, record, "auto", 11000).reason, /No completed failed attempt/);
 });
+
+test('revision inheritance cannot replenish baseline retries or extend the original recovery window',()=>{
+ const failure=classifyFailure({phase:'baseline-full',log:'HTTP 429',exitCode:1});
+ const record={startedAt:10000,inherited:{auto:2,manual:1},attempts:[{mode:'initial',state:'FAILED',failure}]};
+ assert.match(retryDecision(recoveryPolicy,record,'auto',11000).reason,/budget exhausted/);
+ assert.match(retryDecision(recoveryPolicy,record,'manual',11000).reason,/budget exhausted/);
+ assert.match(retryDecision(recoveryPolicy,record,'auto',1000000).reason,/elapsed-time/);
+ assert.equal(record.attempts.length,1,'inherited counts do not manufacture historical attempts');
+});

@@ -134,3 +134,17 @@ after building. This opt-in check uses the installed OpenCode CLI and the actual
 binding function in a temporary project's command hook. It verifies accepted and
 rejected argument transports, then deliberately stops before model invocation;
 it neither creates a business task nor replaces a full real-project trial.
+
+## V9 compatibility validation
+
+Freeze the source and package before validation. Use a separate WordPress
+checkout to exercise the real Source Map finalizer graph in compatible and
+allowlist modes. Graph dry-runs prove task policy handling only; they do not prove
+business RED/GREEN, independent Review or integration. A real native `/change`
+trial is still required. Include ordinary inherited test conventions in that task.
+
+Use isolated queue fixtures for negative policy cases, preserved historical
+attempts, bounded revisions and Review supplementation. Existing delegated trial
+authority is limited to its exact task; it cannot silently authorize a successor.
+Do not upgrade, resume or rewrite historical product tasks merely to demonstrate
+new defaults. Compare original installation/workspace state after validation.

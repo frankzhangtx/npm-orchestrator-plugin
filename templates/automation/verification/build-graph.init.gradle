@@ -1,0 +1,72 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.api.tasks.Delete
+import org.gradle.api.tasks.testing.Test
+import org.gradle.api.file.ConfigurableFileTree
+import java.nio.file.Files
+
+// Shared by analysis and the runtime guard. Dry-run suppresses task actions,
+// but Gradle configuration itself can access repositories or write caches.
+def relativePath = { File file ->
+    def root = gradle.rootProject.projectDir.canonicalFile.toPath()
+    def original = file.absoluteFile.toPath().normalize()
+    for (def cursor = original; cursor != null && cursor != root; cursor = cursor.parent) {
+        if (Files.isSymbolicLink(cursor)) return null
+    }
+    def target = file.canonicalFile.toPath()
+    if (!target.startsWith(root) || target == root) return null
+    def rel = root.relativize(target).toString().replace(File.separatorChar, '/' as char)
+    if (rel.split('/').any { it in ['.git', '.gradle', '.automation-plugin'] }) return null
+    return rel
+}
+def describe = { task ->
+    def unknown = []
+    def targets = []
+    if (task instanceof Delete) {
+        def generatedRoot = task.project.layout.buildDirectory.get().asFile.canonicalFile.toPath()
+        task.getDelete().each { item ->
+            if (item instanceof ConfigurableFileTree) {
+                def root = relativePath(item.dir)
+                if (root == null) unknown.add('Delete tree is outside the permitted build root')
+                else targets.add([root: root, includes: item.includes.toList().sort(), excludes: item.excludes.toList().sort(), kind: 'tree'])
+            } else if (item instanceof File || item instanceof String) {
+                def root = relativePath(task.project.file(item))
+                if (root == null) unknown.add('Delete path is outside the permitted build root')
+                else targets.add([root: root, includes: [], excludes: [], kind: 'path'])
+            } else {
+                unknown.add('Unresolved Delete target: ' + item.getClass().name)
+            }
+        }
+        targets.each { target ->
+            def targetPath = new File(gradle.rootProject.projectDir, target.root).canonicalFile.toPath()
+            if (!targetPath.startsWith(generatedRoot)) unknown.add('Delete target is not owned by this project build directory')
+        }
+        if (task.actions.size() != 1 ||
+            task.actions.any { it.getClass().name != 'org.gradle.api.internal.project.taskfactory.StandardTaskAction' } ||
+            task.getClass().name.replaceAll(/_Decorated$/, '') != 'org.gradle.api.tasks.Delete') {
+            unknown.add('Delete has custom or unsupported actions')
+        }
+    }
+    [task: task.path, type: task.getClass().name.replaceAll(/_Decorated$/, ''),
+     test: task instanceof Test, delete: task instanceof Delete,
+     deleteTargets: targets.sort { JsonOutput.toJson(it) }, unknown: unknown,
+     dependencies: task.taskDependencies.getDependencies(task).collect { it.path }.sort(),
+     finalizers: task.finalizedBy.getDependencies(task).collect { it.path }.sort()]
+}
+gradle.taskGraph.whenReady { graph ->
+    def nodes = graph.allTasks.collect { describe(it) }.sort { it.task }
+    def report = [version: 1, root: gradle.rootProject.projectDir.canonicalPath, nodes: nodes]
+    println('ORCHESTRATOR_BUILD_GRAPH=' + JsonOutput.toJson(report))
+    def policyText = gradle.startParameter.systemPropertiesArgs['orchestrator.buildRules']
+    if (policyText != null) {
+        def policy = new JsonSlurper().parseText(policyText)
+        nodes.findAll { !it.test }.each { node ->
+            def rule = policy.find { it.task == node.task }
+            if (rule == null || rule.type != node.type || node.unknown.size() > 0 ||
+                rule.deleteTargets != node.deleteTargets ||
+                rule.dependencies != node.dependencies || rule.finalizers != node.finalizers) {
+                throw new GradleException('BUILD_POLICY_MISMATCH: ' + node.task)
+            }
+        }
+    }
+}

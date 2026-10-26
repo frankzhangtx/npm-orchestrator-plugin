@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { buildPolicyCli } from "./doctor/build-policy-cli.js";
 import { runTrial, type TrialSpecification } from "./trial/driver.js";
 import { captureInstallationRestorePoint, sealInstallationSwitch, restoreInstallation } from "./installer/restore.js";
 
@@ -41,6 +42,7 @@ function printHelp(): void {
   process.stdout.write(`  opencode-android-orchestrator <command> [directory]\n\n`);
   process.stdout.write(`Commands:\n`);
   process.stdout.write(`  init       Install project-local orchestration resources\n`);
+  process.stdout.write(`  build-policy  Suggest, inspect or explicitly apply a build-task policy\n`);
   process.stdout.write(`  doctor     Diagnose an existing installation\n`);
   process.stdout.write(`  upgrade    Upgrade unchanged managed resources\n`);
   process.stdout.write(`  uninstall  Remove unchanged managed resources\n`);
@@ -76,7 +78,7 @@ function printDoctorHelp(): void {
   process.stdout.write(`OpenCode Android Orchestrator doctor\n\n`);
   process.stdout.write(`Usage:\n`);
   process.stdout.write(
-    `  opencode-android-orchestrator doctor [directory] [--json]\n`,
+    `  opencode-android-orchestrator doctor [directory] [--json] [--entry=:module:task] [--analyze-build] [--analysis-timeout-ms=120000]\n`,
   );
 }
 
@@ -162,7 +164,10 @@ function readGradleVerificationConfiguration(
 
 const [command, ...commandArguments] = process.argv.slice(2);
 
-if (command === "trial-run" || command === "trial-recover") {
+if (command === "build-policy") {
+  try { process.stdout.write(JSON.stringify(buildPolicyCli(commandArguments), null, 2) + "\n"); }
+  catch (error) { printCommandError(error); process.exitCode = 1; }
+} else if (command === "trial-run" || command === "trial-recover") {
   try {
     if (commandArguments.length !== 1) throw new Error(`Usage: ${command} SPECIFICATION.json`);
     const result = await runTrial(JSON.parse(readFileSync(commandArguments[0]!, "utf8")) as TrialSpecification, command === "trial-recover");
@@ -510,7 +515,7 @@ if (command === "trial-run" || command === "trial-recover") {
     process.exitCode = 0;
   } else {
     const unknownOptions = commandArguments.filter(
-      (argument) => argument.startsWith("-") && argument !== "--json",
+      (argument) => argument.startsWith("-") && argument !== "--json" && argument !== "--analyze-build" && !argument.startsWith("--entry=") && !argument.startsWith("--analysis-timeout-ms="),
     );
     const targetDirectories = commandArguments.filter(
       (argument) => !argument.startsWith("-"),
@@ -527,6 +532,9 @@ if (command === "trial-run" || command === "trial-recover") {
       const report = runDoctor({
         checkDependencies: true,
         checkInstallation: true,
+        buildEntries: commandArguments.filter(arg => arg.startsWith("--entry=")).map(arg => arg.slice(8)),
+        analyzeBuild: commandArguments.includes("--analyze-build"),
+        buildAnalysisTimeoutMs: Number(commandArguments.find(arg => arg.startsWith("--analysis-timeout-ms="))?.split("=")[1] ?? 120000),
         targetDirectory: targetDirectories[0] ?? process.cwd(),
       });
       if (commandArguments.includes("--json")) {

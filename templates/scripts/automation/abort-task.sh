@@ -57,6 +57,9 @@ if [[ -d "$task_root" ]]; then
     task_current_branch="$(automation_current_branch "$task_root")"
     if [[ "$task_current_branch" == "$task_branch" ]]; then
         automation_assert_planning_artifacts_sealed "$task_id" "$task_root"
+        # Isolated tasks keep their sealed contract in the task worktree, not
+        # on the source branch from which the archival transaction is run.
+        contract="$task_root/$(automation_contract_relative_path "$task_id")"
         changed_paths=()
         changed_path_count=0
         product_path_count=0
