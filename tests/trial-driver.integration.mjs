@@ -19,6 +19,7 @@ const initialize=frozenArtifact?(await import(pathToFileURL(join(originalRoot,'d
 const artifactRoot=resolve('../driver-fixtures');mkdirSync(artifactRoot,{recursive:true});
 const f=fixture({artifactRoot,inventoryMode:true});
 console.log('Fixture evidence:',f.base);
+writeFileSync(join(f.root,'.git/info/exclude'),'\n.opencode/node_modules/\n',{flag:'a'});
 const run=(exe,args,cwd=f.root,env=f.env,timeout=240000)=>{
  const r=spawnSync(exe,args,{cwd,env,encoding:'utf8',timeout,maxBuffer:8*1024*1024});
  if(r.status!==0)throw new Error(`${exe} failed: ${r.error??r.status}\n${r.stderr}\n${r.stdout}`);return r.stdout;

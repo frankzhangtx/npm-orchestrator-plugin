@@ -194,6 +194,14 @@ test('V9 compatibility revision archives its parent and carries immutable tests,
   writeFileSync(agent,readFileSync(agent,'utf8')
     .replaceAll("'app/src/test/java/'+id+'Test.kt'",JSON.stringify(`app/src/test/java/${id}Test.kt`))
     .replaceAll("'app/src/main/java/'+id+'.kt'",JSON.stringify(`app/src/main/java/${id}.kt`)));
+  const interruption=join(f.base,'revision-interrupt.mjs'),marker=join(f.base,'revision-interrupted');
+  writeFileSync(interruption,`import fs from 'node:fs'; import {syncBuiltinESMExports} from 'node:module';
+const rename=fs.renameSync;fs.renameSync=(...args)=>{rename(...args);if(String(args[1]).endsWith('/contract-revision.json')&&!fs.existsSync(${JSON.stringify(marker)})){const record=JSON.parse(fs.readFileSync(args[1]));if(record.state==='PREPARED'){fs.writeFileSync(${JSON.stringify(marker)},record.snapshotSha256);process.kill(process.pid,'SIGKILL');}}};syncBuiltinESMExports();`);
+  f.env.NODE_OPTIONS=`--import=${interruption}`;
+  const stopped=await run(f,{allowCrash:true,timeoutMs:120000});
+  assert.equal(existsSync(marker),true,stopped.output);assert.equal(stopped.item.state,'BLOCKED',stopped.output);
+  delete f.env.NODE_OPTIONS;
+  f.queue.request(item.key,'resume',f.config.approvalPhrases.resume);
   const completed=await run(f,{timeoutMs:180000});
   assert.equal(completed.item.state,'COMPLETED',completed.output+completed.item.waitingReason);
   assert.equal(completed.item.executionDeadline,original.executionDeadline);
@@ -278,5 +286,8 @@ test('legacy two pre-RED compatibility failures are reviewed append-only and a V
   const budgets=f.queue.details(completed.item.key).verificationBudgets;
   assert.deepEqual(budgets.compatibility,{used:2,limit:4,remaining:2});
   attempts.forEach((name,index)=>assert.equal(readFileSync(join(directory,'inventory-attempts',name,'evaluation.json'),'utf8'),originals[index]));
+  const followup=f.queue.draft({contract:taskContract(f,'TASK-AFTER-RECOVERY'),plan:'# Schedule the next isolated business task after revision workspace release.\n',...f.queue.snapshot()});
+  f.queue.enqueue(followup.key,followup.digest,f.queue.approvalText(followup));
+  assert.equal(f.queue.reserve().key,followup.key,'next task acquires the released execution slot');
  }finally{f.cleanup();}
 });

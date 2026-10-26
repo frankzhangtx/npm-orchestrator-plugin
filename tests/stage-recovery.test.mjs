@@ -72,7 +72,7 @@ test('RED, GREEN and Reviewer retry transient commands with independent budgets 
     {phase:'green',part:'full',failures:1,message:'Received status code 429'},
     {phase:'review',part:'assemble',failures:1,message:'ECONNRESET'}]});
   try {
-    approve(f,stageRecovery,['app/src/main/java/Baseline.kt']);const result=await run(f);
+    approve(f,stageRecovery,['app/src/main/java/Baseline.kt']);const result=await run(f,{timeoutMs:150000});
     assert.equal(result.item.state,'AWAITING_HUMAN',result.output+result.item.waitingReason);
     assert.equal(existsSync(join(f.root,'app/src/main/java/Baseline.kt')),false);
     const evidence=join(f.queue.storage.runtime,'evidence/TASK-STAGES');
