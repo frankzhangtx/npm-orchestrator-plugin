@@ -511,3 +511,7 @@ Source release; npm publication is pending.
 - Fix isolated task archival to read the sealed contract from its task worktree.
 
 - Restore exact sealed host-probe dependencies before final read-only acceptance; preserve unknown edits. Avoid workspace disk traversal while an active executor can remove that workspace.
+
+## 1.6.0 — validated local integration (unpublished)
+
+- Normalize the validated 1.6.0-rc.2 runtime to the local main version. Frozen candidate artifacts and their verification identities remain unchanged. No remote push or npm publication is included.

@@ -33,7 +33,7 @@ installation changes require a fresh snapshot. Changes to the exact
 Version 1.2.3 selects verification tasks from changed source sets and their
 transitive consumers under explicitly approved contracts. Environment recovery
 retries only failed verification steps while preserving candidate-bound evidence.
-The commands below pin version 1.6.0-rc.2, currently a local, unpublished release.
+The commands below pin version 1.6.0, currently a local, unpublished release.
 Use them after publication; until then use the frozen local-package workflow
 in docs/LOCAL-TRIAL.md for candidate validation.
 See the [changelog](CHANGELOG.md) for release details.
@@ -112,9 +112,9 @@ project builds retain their configured cache behavior.
 ## Quick start
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2 init .
+npx @frankzhang2026/opencode-android-orchestrator@1.6.0 init .
 $EDITOR automation/automation-commit-prefix
-npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2 doctor .
+npx @frankzhang2026/opencode-android-orchestrator@1.6.0 doctor .
 opencode --agent scheduled-planner .
 ```
 
@@ -124,7 +124,7 @@ a task contract without selecting a primary module. To intentionally restrict
 generated contracts to one module, opt into primary-module scope:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2 init . \
+npx @frankzhang2026/opencode-android-orchestrator@1.6.0 init . \
   --module-scope primary \
   --primary-module :mobile
 ```
@@ -152,7 +152,7 @@ For an existing manifest-managed installation whose generated module/task
 lists are incomplete, refresh all derived Gradle data in one upgrade:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2 upgrade . \
+npx @frankzhang2026/opencode-android-orchestrator@1.6.0 upgrade . \
   --refresh-gradle-discovery
 ```
 
@@ -509,7 +509,7 @@ preparation alone as resource installation;
 ## Init
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.6.0-rc.2 init .
+npx @frankzhang2026/opencode-android-orchestrator@1.6.0 init .
 $EDITOR automation/automation-commit-prefix
 opencode --agent scheduled-planner .
 ```
