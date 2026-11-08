@@ -1,6 +1,8 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.gradle.api.tasks.Delete
+import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.file.ConfigurableFileTree
 import java.nio.file.Files
@@ -22,6 +24,8 @@ def relativePath = { File file ->
 def describe = { task ->
     def unknown = []
     def targets = []
+    if (task instanceof Exec || task instanceof JavaExec) unknown.add('External process action requires a separate reviewed policy')
+    if (task.name.toLowerCase(java.util.Locale.ROOT).startsWith('publish')) unknown.add('Publishing action exceeds verification policy')
     if (task instanceof Delete) {
         def generatedRoot = task.project.layout.buildDirectory.get().asFile.canonicalFile.toPath()
         task.getDelete().each { item ->
@@ -47,24 +51,54 @@ def describe = { task ->
             unknown.add('Delete has custom or unsupported actions')
         }
     }
+    def references = { tasks -> tasks.collect { dependency ->
+        [root: dependency.project.rootProject.projectDir.canonicalPath, task: dependency.path]
+    }.sort { a, b -> a.root <=> b.root ?: a.task <=> b.task } }
     [task: task.path, type: task.getClass().name.replaceAll(/_Decorated$/, ''),
      test: task instanceof Test, delete: task instanceof Delete,
      deleteTargets: targets.sort { JsonOutput.toJson(it) }, unknown: unknown,
      dependencies: task.taskDependencies.getDependencies(task).collect { it.path }.sort(),
-     finalizers: task.finalizedBy.getDependencies(task).collect { it.path }.sort()]
+     finalizers: task.finalizedBy.getDependencies(task).collect { it.path }.sort(),
+     dependencyRefs: references(task.taskDependencies.getDependencies(task)),
+     finalizerRefs: references(task.finalizedBy.getDependencies(task))]
 }
 gradle.taskGraph.whenReady { graph ->
     def nodes = graph.allTasks.collect { describe(it) }.sort { it.task }
-    def report = [version: 1, root: gradle.rootProject.projectDir.canonicalPath, nodes: nodes]
+    def report = [version: 2, root: gradle.rootProject.projectDir.canonicalPath,
+        includes: gradle.includedBuilds.collect { [name: it.name, root: it.projectDir.absolutePath] }, nodes: nodes]
     println('ORCHESTRATOR_BUILD_GRAPH=' + JsonOutput.toJson(report))
     def policyText = gradle.startParameter.systemPropertiesArgs['orchestrator.buildRules']
     if (policyText != null) {
         def policy = new JsonSlurper().parseText(policyText)
-        nodes.findAll { !it.test }.each { node ->
-            def rule = policy.find { it.task == node.task }
+        def policyRootText = gradle.startParameter.systemPropertiesArgs['orchestrator.policyRoot']
+        if (policyRootText == null) throw new GradleException('BUILD_POLICY_MISMATCH: missing policy root')
+        def policyRoot = new File(policyRootText).canonicalFile.toPath()
+        def currentRoot = gradle.rootProject.projectDir.canonicalFile.toPath()
+        if (!currentRoot.startsWith(policyRoot)) throw new GradleException('BUILD_POLICY_MISMATCH: build root escapes policy')
+        def currentRelative = policyRoot.relativize(currentRoot).toString().replace(File.separatorChar, '/' as char) ?: '.'
+        def identityText = gradle.startParameter.systemPropertiesArgs['orchestrator.buildIdentities']
+        def identities = identityText == null ? null : new JsonSlurper().parseText(identityText)
+        def relativeRef = { ref ->
+            def refRoot = new File(ref.root).canonicalFile.toPath()
+            if (!refRoot.startsWith(policyRoot)) throw new GradleException('BUILD_POLICY_MISMATCH: dependency escapes policy')
+            [buildRoot: policyRoot.relativize(refRoot).toString().replace(File.separatorChar, '/' as char) ?: '.', task: ref.task]
+        }
+        def qualifiedRef = { ref ->
+            def owner = new File(ref.root).canonicalPath
+            def buildId = identities?.get(owner)
+            if (buildId == null) throw new GradleException('BUILD_POLICY_MISMATCH: dependency build identity missing')
+            buildId == ':' ? ref.task : buildId + ref.task
+        }
+        nodes.findAll { !it.test || policy.any { rule -> rule.buildId != null } }.each { node ->
+            def rule = policy.find { it.buildRoot == currentRelative && (it.localTask ?: it.task) == node.task }
+            def refsMatch = rule?.buildId == null || (identities != null && identities[currentRoot.toString()] == rule.buildId &&
+                rule.dependencyRefs == node.dependencyRefs.collect(relativeRef) &&
+                rule.finalizerRefs == node.finalizerRefs.collect(relativeRef) &&
+                rule.dependencies == node.dependencyRefs.collect(qualifiedRef).sort() &&
+                rule.finalizers == node.finalizerRefs.collect(qualifiedRef).sort())
             if (rule == null || rule.type != node.type || node.unknown.size() > 0 ||
-                rule.deleteTargets != node.deleteTargets ||
-                rule.dependencies != node.dependencies || rule.finalizers != node.finalizers) {
+                rule.deleteTargets != node.deleteTargets || !refsMatch ||
+                (rule.buildId == null && (rule.dependencies != node.dependencies || rule.finalizers != node.finalizers))) {
                 throw new GradleException('BUILD_POLICY_MISMATCH: ' + node.task)
             }
         }

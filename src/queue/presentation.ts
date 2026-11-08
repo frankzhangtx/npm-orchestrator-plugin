@@ -1,3 +1,4 @@
+import { buildPolicyVersion } from "./contract-protocol.js";
 import { invariant, sha256 } from "./storage.js";
 
 // Tool limits count serialized UTF-8 bytes, including escaping and questions.
@@ -21,6 +22,8 @@ function resources(details: Details): Record<string, Resource> {
   return Object.fromEntries([
     ["contract", { value: details.contract, content: JSON.stringify(details.contract), format: "json" }],
     ["plan", { value: details.plan, content: String(details.plan), format: "text" }],
+    ...(details.verificationPreview === undefined ? [] : [["verification-preview", {
+      value: details.verificationPreview, content: JSON.stringify(details.verificationPreview), format: "json" }]]),
     ...Object.entries(details.evidence as Record<string, unknown>).map(([name, value]) =>
       [name, { value, content: JSON.stringify(value), format: "json" }]),
   ]) as Record<string, Resource>;
@@ -39,7 +42,7 @@ function preview(value: unknown, depth = 2): unknown {
 
 const SUMMARY_KEYS = ["valid", "state", "reasonCode", "decision", "verificationExitCode", "fullTestsExecuted", "affectedTestsExecuted", "mode", "variants", "affectedModules", "selectedVariants", "tasks", "phase",
   "testSelection", "selectedTestsExecuted", "reusedFrom", "summary", "originalBranchDrifted", "evidence", "bindingChecks", "reviewSummary", "elapsedSeconds",
-  "schemaVersion", "title", "acceptanceCriteria", "allowedPaths", "lastFailure", "failure", "waitingReason",
+  "schemaVersion", "title", "acceptanceCriteria", "criteriaEvidence", "allowedPaths", "lastFailure", "failure", "waitingReason",
   "lineageVersion", "parentKey", "executionDeadline", "preparationUsed", "compatibilityFailures", "invalidatedEvidence"];
 function resourceSummary(value: unknown): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -57,7 +60,40 @@ export function compactTaskDetails(details: Details): Details {
   result.pushed = false;
   const contract = details.contract as Record<string, unknown>;
   const buildPolicy = contract.buildPolicy as {buildTaskAllowlistEnabled:boolean}|undefined;
-  result.buildMode = contract.schemaVersion === 9 ? (buildPolicy?.buildTaskAllowlistEnabled ? "allowlist" : "compatible") : "legacyStrict";
+  result.buildMode = buildPolicyVersion(contract.schemaVersion) ? (buildPolicy?.buildTaskAllowlistEnabled ? "allowlist" : "compatible") : "legacyStrict";
+  const adaptation = contract.adaptation as {profileSha256?: string; inputFingerprint?: string;
+    policySha256?: string; verificationPlanSha256?: string; adapterIds?: string[];
+    taskKind?: string; verificationKind?: string; commands?: unknown[]} | undefined;
+  if (adaptation) result.adaptation = {
+    profileSha256: adaptation.profileSha256, inputFingerprint: adaptation.inputFingerprint,
+    policySha256: adaptation.policySha256, verificationPlanSha256: adaptation.verificationPlanSha256,
+    adapterIds: adaptation.adapterIds, taskKind: adaptation.taskKind,
+    verificationKind: adaptation.verificationKind, commandCount: adaptation.commands?.length,
+  };
+  if (adaptation && details.verificationPreview && typeof details.verificationPreview === "object") {
+    const material = (details.verificationPreview as {materialDifferences?: {stages?: Array<{
+      status?: string; differenceCount?: number; differences?: unknown[]; truncated?: boolean }>}}).materialDifferences;
+    if (material?.stages) (result.adaptation as Details).materialDifferences = {
+      stageCount: material.stages.length,
+      requiresRevision: material.stages.filter(stage => stage.status === "requiresRevision").length,
+      analysisUnavailable: material.stages.filter(stage => stage.status === "analysisUnavailable").length,
+      differenceCount: material.stages.reduce((total, stage) => total + (stage.differenceCount ?? stage.differences?.length ?? 0), 0),
+      detailsResource: "verification-preview",
+    };
+  }
+  const acceptance = (details.evidence as Record<string, unknown>)?.["acceptance-report"] as
+    {state?: string; criteriaEvidence?: Array<{obligations?: Array<{kind?: string}>}>} | undefined;
+  if (acceptance?.criteriaEvidence && Array.isArray(acceptance.criteriaEvidence)) {
+    const obligations = acceptance.criteriaEvidence.flatMap(criterion =>
+      Array.isArray(criterion.obligations) ? criterion.obligations : []);
+    result.acceptanceEvidence = {
+      state: acceptance.state,
+      criterionCount: acceptance.criteriaEvidence.length,
+      behaviorCount: obligations.filter(item => item.kind === "behavior").length,
+      compileCount: obligations.filter(item => item.kind === "compile").length,
+      detailsResource: "acceptance-report",
+    };
+  }
   const revision = details.revision as Record<string, unknown>|undefined;
   if (revision) result.revision = Object.fromEntries(["parentKey", "lineageVersion", "kind", "preauthorized", "compatibilityUsed", "supplementalUsed", "executionDeadline"]
     .map(key => [key, revision[key]]));

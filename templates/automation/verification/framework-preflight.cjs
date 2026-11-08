@@ -5,7 +5,7 @@ const snapshot=require('./baseline-snapshot.cjs');
 // Read committed test conventions, never the worker's mutable tests. This is a
 // compatibility preview, not evidence that a future test has executed.
 function inspect(root,head,contract,config) {
-  if(contract.schemaVersion!==9)return null;
+  if(!require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion))return null;
   if(!/^[a-f0-9]{40,64}$/.test(head))throw new Error('Framework preflight requires a fixed commit');
   const git=args=>{
     const result=cp.spawnSync('git',['-C',root,...args],{encoding:'utf8',maxBuffer:8*1024*1024});

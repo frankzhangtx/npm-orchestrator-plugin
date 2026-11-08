@@ -1,3 +1,4 @@
+import { buildPolicyVersion } from "./contract-protocol.js";
 import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
@@ -22,14 +23,29 @@ interface Snapshot {
 const shared=createRequire(import.meta.url)('../../templates/automation/verification/contract.cjs');
 const canonical=(value:unknown)=>JSON.stringify(value,(_key,item)=>item&&typeof item==="object"&&!Array.isArray(item)?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))):item);
 const same=(a:unknown,b:unknown)=>canonical(a)===canonical(b);
+export function assertRevisionAdaptationKind(parent:Record<string,unknown>,next:Record<string,unknown>):void {
+ if(parent.schemaVersion!==10)return;
+ const original=parent.adaptation as Record<string,unknown>|undefined;
+ const proposed=next.adaptation as Record<string,unknown>|undefined;
+ invariant(next.schemaVersion===10 && original && proposed &&
+   proposed.taskKind===original.taskKind && proposed.verificationKind===original.verificationKind &&
+   (proposed.projectPolicy as {projectIdentity?:unknown}|undefined)?.projectIdentity===
+     (original.projectPolicy as {projectIdentity?:unknown}|undefined)?.projectIdentity,
+   'Revision cannot change the approved task kind, verification kind or project identity');
+}
 export function preauthorizedRevision(parent:QueueItem|undefined,input:DraftInput):boolean {
  if(!parent || input.revision?.kind!=='supplemental')return false;
+ if(parent.state==='BLOCKED')return false;
  if(input.targetBranch!==parent.targetBranch || (input.workspaceStrategy??parent.workspaceStrategy)!==parent.workspaceStrategy ||
    (input.commitPolicy??parent.commitPolicy)!==parent.commitPolicy)return false;
  const oldPolicy=parent.contract.revisionPolicy as RevisionPolicy|undefined;
  const envelope=(contract:Record<string,unknown>)=>{
   const {id,title,planPath,verification,...rest}=contract;
   const {cases,...verificationEnvelope}=verification as Record<string,unknown>;
+  if(contract.schemaVersion===10 && rest.adaptation) {
+   const {verificationPlanSha256,...adaptation}=rest.adaptation as Record<string,unknown>;
+   return {...rest,adaptation,verification:verificationEnvelope};
+  }
   return {...rest,verification:verificationEnvelope};
  };
  return Boolean(oldPolicy?.autoWithinScope &&
@@ -54,7 +70,7 @@ function files(root:string):string[]{return readdirSync(root,{withFileTypes:true
 export function prepareRevision(root:string,runtime:string,document:QueueDocument,input:DraftInput,request:RevisionRequest):RevisionBinding {
  invariant(request && ['compatibility','supplemental'].includes(request.kind) && typeof request.reason==='string' && request.reason.trim().length>=10 && request.reason.length<=2048,'Revision requires a concrete classified reason');
  const parent=parentItem(document,request),prior=(parent as QueueItem & {revision?:RevisionBinding}).revision;
- invariant(input.contract.schemaVersion===9 && input.contract.id!==parent.taskId,'Revisions use a new V9 task ID so historical artifacts remain immutable');
+ invariant(buildPolicyVersion(input.contract.schemaVersion) && input.contract.id!==parent.taskId,'Revisions use a new V9 task ID so historical artifacts remain immutable');
  invariant(input.targetBranch===parent.targetBranch && (input.workspaceStrategy??parent.workspaceStrategy)===parent.workspaceStrategy && (input.commitPolicy??parent.commitPolicy)===parent.commitPolicy,'Revision must retain branch, workspace and commit strategy');
  const directory=join(runtime,'evidence',parent.taskId);
  invariant(!existsSync(join(directory,'commit-transaction.json')),'An integration transaction cannot be revised');
@@ -71,16 +87,30 @@ export function prepareRevision(root:string,runtime:string,document:QueueDocumen
  invariant(compatibilityUsed<=limits.maxCompatibilityRevisions&&supplementalUsed<=limits.maxSupplementalRevisions,'Revision budget exhausted');
  const oldVerification=parent.contract.verification as {cases:unknown[];maxPreparationFixes:number;scope:unknown;compatibility?:{maxAttempts:number}};
  const newVerification=input.contract.verification as typeof oldVerification;
+ assertRevisionAdaptationKind(parent.contract,input.contract);
  invariant(oldVerification.cases.every(c=>newVerification.cases.some(next=>same(c,next))),'Original behavior assertions and expected failures are immutable across revisions');
  invariant(newVerification.maxPreparationFixes===oldVerification.maxPreparationFixes && same(input.contract.execution,parent.contract.execution) && same(input.contract.recovery,parent.contract.recovery) && same(input.contract.stageRecovery,parent.contract.stageRecovery),'Revision cannot reset preparation, environment or execution budgets');
  if(request.kind==='supplemental') {
-  const reviewFile=join(directory,'review.json');
-  invariant(['CHANGES_REQUESTED','NEEDS_HUMAN'].includes(parent.state) && existsSync(reviewFile),'Supplemental revision requires an independent Review requesting changes');
-  const review=readJson<{taskId:string;decision:string;diffSha256:string;verificationExitCode:number}>(reviewFile);
-  invariant(review.taskId===parent.taskId && review.decision==='CHANGES_REQUESTED' && review.diffSha256===parent.sealedDiff && review.verificationExitCode===0,
-   'Supplemental revision requires independent Review bound to this verified candidate');
+  if(parent.state==='BLOCKED') {
+   const last=document.runs.filter(run=>run.key===parent.key).at(-1);
+   const stop=last&&join(directory,`worker-stop-${last.id}.json`);
+   invariant(last?.kind==='execute' && last.supervision?.stage==='coding' && last.supervision.state==='EXITED' &&
+    last.supervision.stopReason==='Worker exited without a durable outcome' && stop && existsSync(stop) &&
+    existsSync(join(directory,'red.json')) && !existsSync(join(directory,'ready.json')) && !existsSync(join(directory,'review.json')),
+    'Interrupted Coder revision requires the latest supervised coding stop and sealed RED');
+   const record=readJson<{stage:string;state:string;stopReason:string}>(stop);
+   invariant(record.stage==='coding' && record.state==='EXITED' &&
+    record.stopReason==='Worker exited without a durable outcome',
+    'Interrupted Coder stop evidence does not match the latest run');
+  } else {
+   const reviewFile=join(directory,'review.json');
+   invariant(['CHANGES_REQUESTED','NEEDS_HUMAN'].includes(parent.state) && existsSync(reviewFile),'Supplemental revision requires an independent Review requesting changes');
+   const review=readJson<{taskId:string;decision:string;diffSha256:string;verificationExitCode:number}>(reviewFile);
+   invariant(review.taskId===parent.taskId && review.decision==='CHANGES_REQUESTED' && review.diffSha256===parent.sealedDiff && review.verificationExitCode===0,
+    'Supplemental revision requires independent Review bound to this verified candidate');
+  }
  }
- const immutable=files(directory).filter(file=>file.endsWith('.log') || (file.endsWith('.json') && (file.includes('/stage-recovery/') || /(?:baseline(?:-inventory)?|red|test-manifest|test-preflight|review|evaluation)\.json$/.test(file))));
+ const immutable=files(directory).filter(file=>file.endsWith('.log') || (file.endsWith('.json') && (file.includes('/stage-recovery/') || /(?:baseline(?:-inventory)?|red|test-manifest|test-preflight|review|evaluation|worker-stop-[a-f0-9-]+)\.json$/.test(file))));
  const evidence=immutable.map(file=>({path:relative(runtime,file),sha256:sha256(readFileSync(file))}));
  const config=JSON.parse(readFileSync(join(root,'automation/config.json'),'utf8'));
  const testPatterns=config.androidProject?.testPaths ?? [];

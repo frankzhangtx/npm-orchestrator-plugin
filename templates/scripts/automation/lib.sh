@@ -270,6 +270,18 @@ automation_require_queue_execution() {
     fi
 }
 
+automation_recheck_project_profile() {
+    local task_id="$1"
+    local source_root
+    [[ -n "${AUTOMATION_WORKER_TOKEN:-}" ]] || return 0
+    [[ -n "${OPENCODE_ANDROID_ORCHESTRATOR_QUEUE_CLI:-}" ]] || {
+        automation_die "trusted profile bridge is missing"
+        return 1
+    }
+    source_root="$(jq -er '.sourceRoot' "$(automation_workspace_path "$task_id")")" || return 1
+    node "$OPENCODE_ANDROID_ORCHESTRATOR_QUEUE_CLI" _profile-recheck "$source_root" >/dev/null
+}
+
 automation_workspace_strategy() {
     local workspace_file="$1"
     jq -er '.workspaceStrategy // "isolatedWorktree"' "$workspace_file"

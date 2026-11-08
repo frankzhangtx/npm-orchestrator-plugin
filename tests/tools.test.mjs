@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -77,8 +78,88 @@ test("registers exactly the two read-only tools with a strict task ID schema", a
     );
     assert.deepEqual(
       Object.keys(tools[ORCHESTRATOR_DOCTOR_TOOL_NAME].args),
-      [],
+      ["profileLevel", "buildEntries", "planningHead", "verificationRequest"],
     );
+  });
+});
+
+test("doctor verification selection requires a fixed planning head without authority", async () => {
+  await withTemporaryWorktree(async (root) => {
+    let receivedOptions;
+    const tools = createReadOnlyTools({directory:root,worktree:root,doctorRunner(options) {
+      receivedOptions=options;
+      return {ok:true,checks:[],projectProfile:{project:{gitRoot:root}}};
+    }});
+    const request={version:1,taskKind:"behavior-change",criteria:[{id:"ANSWER",
+      testSourcePath:"app/src/test/java/example/AnswerTest.kt",filter:"example.AnswerTest.approved"}],
+      affectedPaths:["app/src/main/java/example/Answer.kt"],includeLint:false,
+      variants:"debug",environmentKeys:[]};
+    const {context}=createContext(root);
+    const result=JSON.parse((await tools[ORCHESTRATOR_DOCTOR_TOOL_NAME].execute(
+      {verificationRequest:request},context)).output);
+    assert.equal(receivedOptions.profileLevel,"configuration");
+    assert.equal(result.verificationSelection.status,"blocked");
+    assert.deepEqual(result.verificationSelection.gaps,["PLANNING_HEAD_REQUIRED"]);
+    assert.equal(result.verificationSelection.proposal,null);
+    mkdirSync(join(root,"automation"));
+    writeFileSync(join(root,"automation/project-verification-policy.json"),"{invalid");
+    const invalid=JSON.parse((await tools[ORCHESTRATOR_DOCTOR_TOOL_NAME].execute(
+      {verificationRequest:request,profileLevel:"configuration"},context)).output);
+    assert.deepEqual(invalid.verificationSelection.gaps,result.verificationSelection.gaps);
+    const fixed=JSON.parse((await tools[ORCHESTRATOR_DOCTOR_TOOL_NAME].execute(
+      {verificationRequest:request,planningHead:"a".repeat(40)},context)).output);
+    assert.deepEqual(fixed.verificationSelection.gaps,["PROJECT_PROFILE_OR_POLICY_DIFFERS_FROM_PLANNING_HEAD"]);
+    assert.equal(fixed.verificationSelection.proposal,null);
+    await assert.rejects(()=>tools[ORCHESTRATOR_DOCTOR_TOOL_NAME].execute(
+      {verificationRequest:request,profileLevel:"static"},context),/configuration-level/);
+  });
+});
+
+test("doctor selects only against policy committed at the fixed planning head", async () => {
+  await withTemporaryWorktree(async (root) => {
+    const git=(...args)=>spawnSync("git",["-C",root,...args],{encoding:"utf8"});
+    assert.equal(git("init","-q").status,0);
+    mkdirSync(join(root,"automation"));
+    writeFileSync(join(root,"settings.gradle"),"include ':app'\n");
+    const policyPath=join(root,"automation/project-verification-policy.json");
+    const policy={version:1,projectIdentity:"git:fixture",buildMode:"compatible",
+      allowedTaskPaths:[":app:testDebugUnitTest"],allowedEnvironmentKeys:[],enabledKinds:["unit"]};
+    writeFileSync(policyPath,JSON.stringify(policy));
+    assert.equal(git("add","settings.gradle","automation/project-verification-policy.json").status,0);
+    assert.equal(git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-qm","Initial").status,0);
+    const planningHead=git("rev-parse","HEAD").stdout.trim();
+    const profile={version:1,generatedAt:"2026-11-04T00:00:00.000Z",requestedLevel:"static",evidenceLevel:"static",
+      status:"available",project:{gitRoot:root,buildRoot:root,identity:"git:fixture"},
+      installation:{state:"absent",health:"notInstalled",version:null,diagnostics:[]},versionHints:[],
+      staticDetection:{requestedDirectory:root,gitRoot:root,projectRoot:root,settingsFile:join(root,"settings.gradle"),
+        dsl:"groovy",isGitRepository:true,isAndroidProject:true,modules:[],errors:[],warnings:[]},
+      runtime:null,capabilities:null,adapters:[],observations:[{id:"project",status:"available",evidenceLevel:"static",
+        source:"staticDetection",reason:"Fixture"}],diagnostics:[],inputsSha256:"a".repeat(64),
+      inputs:{sha256:"a".repeat(64),complete:true,files:["settings.gradle","automation/project-verification-policy.json"],
+        unknownInputs:[],environmentKeys:[],algorithm:"hmac-sha256"},graph:null,
+      execution:{testsExecuted:false,taskActionsExecuted:false,configurationMayAccessRepositoriesAndCaches:false}};
+    const tools=createReadOnlyTools({directory:root,worktree:root,doctorRunner:()=>({ok:true,checks:[],projectProfile:profile})});
+    const request={version:1,taskKind:"behavior-change",criteria:[{id:"ANSWER",
+      testSourcePath:"app/src/test/java/example/AnswerTest.kt",filter:"example.AnswerTest.approved"}],
+      affectedPaths:[],includeLint:false,variants:"debug",environmentKeys:[]};
+    const {context}=createContext(root);
+    const invoke=async()=>JSON.parse((await tools[ORCHESTRATOR_DOCTOR_TOOL_NAME].execute(
+      {planningHead,verificationRequest:request},context)).output).verificationSelection;
+    const selected=await invoke();
+    assert(selected.gaps.includes("PROFILE_NOT_READY"));
+    assert(!selected.gaps.includes("PROJECT_PROFILE_OR_POLICY_DIFFERS_FROM_PLANNING_HEAD"));
+    writeFileSync(policyPath,JSON.stringify({...policy,allowedTaskPaths:[]}));
+    assert.deepEqual((await invoke()).gaps,["PROJECT_PROFILE_OR_POLICY_DIFFERS_FROM_PLANNING_HEAD"]);
+    assert.equal(git("rm","-fq","automation/project-verification-policy.json").status,0);
+    assert.equal(git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-qm","Remove policy").status,0);
+    const headWithoutPolicy=git("rev-parse","HEAD").stdout.trim();
+    profile.inputs.files=["settings.gradle"];
+    const missing=JSON.parse((await tools[ORCHESTRATOR_DOCTOR_TOOL_NAME].execute(
+      {planningHead:headWithoutPolicy,verificationRequest:request},context)).output);
+    assert.deepEqual(missing.verificationSelection.gaps,["PROJECT_VERIFICATION_POLICY_REVIEW_REQUIRED"]);
+    assert.equal(missing.verificationPolicySuggestion.authority,"none");
+    assert.equal(missing.verificationPolicySuggestion.status,"blocked");
+    assert.equal(missing.verificationPolicySuggestion.policy,null);
   });
 });
 
@@ -118,6 +199,13 @@ test("doctor is bounded to the loaded worktree and returns structured read-only 
       checkInstallation: true,
       targetDirectory: resolve(moduleDirectory),
     });
+    await tools[ORCHESTRATOR_DOCTOR_TOOL_NAME].execute(
+      {profileLevel:"graph",buildEntries:[":mobile:testDebugUnitTest"]},context);
+    assert.deepEqual(receivedOptions,{
+      checkDependencies:true,checkInstallation:true,targetDirectory:resolve(moduleDirectory),
+      profileLevel:"graph",buildEntries:[":mobile:testDebugUnitTest"]});
+    await assert.rejects(()=>tools[ORCHESTRATOR_DOCTOR_TOOL_NAME].execute(
+      {profileLevel:"static",buildEntries:[":mobile:testDebugUnitTest"]},context),/require graph-level/);
     assert.deepEqual(JSON.parse(result.output), {
       ok: false,
       checks: [
@@ -135,7 +223,7 @@ test("doctor is bounded to the loaded worktree and returns structured read-only 
       ok: false,
       targetDirectory: resolve(moduleDirectory),
     });
-    assert.equal(metadata.length, 1);
+    assert.equal(metadata.length, 2);
     assert.equal(metadata[0].metadata.readOnly, true);
   });
 });

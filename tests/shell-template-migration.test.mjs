@@ -31,7 +31,7 @@ const expectedHashes = new Map([
   ],
   [
     "scripts/automation/acceptance-report.sh",
-    "90588d7b808e306c1b971dee7bc4a30352cb101190427e25c90510afed718e66",
+    "9633e59388448caeebec41929bc628d79b166e21273f0a887675df507ab84525",
   ],
   [
     "scripts/automation/approve-and-run.sh",
@@ -39,7 +39,7 @@ const expectedHashes = new Map([
   ],
   [
     "scripts/automation/begin-review.sh",
-    "ff5e276940621086399f537ce061a8de8ae05d213fe90ed8eaadb0045f86419a",
+    "a124d12cdc8aa545cb9719c49fc0cee9125438fa6fcade5bec83a7d114b61ec6",
   ],
   [
     "scripts/automation/block-task.sh",
@@ -55,11 +55,11 @@ const expectedHashes = new Map([
   ],
   [
     "scripts/automation/lib.sh",
-    "cc697aee368d2a2df362f7df32fb2b59b9bd685cdfbc416a431d24e449fd7588",
+    "eea7ae7643b0e06da49047fe082cf98475179ccb2626367e02cdd5eac4f0ba3e",
   ],
   [
     "scripts/automation/orchestrate-task.sh",
-    "e6cde36d397022ce2397f5488dcaf1b651d82236ac12aff4b0e009332af3c0f4",
+    "63e6aab8c47eddcffb1c03c858cc3c62cc68fc7428b04d20de0972d088868986",
   ],
   [
     "scripts/automation/preflight.sh",
@@ -71,7 +71,7 @@ const expectedHashes = new Map([
   ],
   [
     "scripts/automation/quality-gate.sh",
-    "ea6f626cb73869d0958e7ab4545970ac2f227c8976bfcd5996074a6a56145662",
+    "cf98f0631ae86c8fafd144e93361138f8611585cb20ace28e0d98314afe5f1dc",
   ],
   [
     "scripts/automation/queue-task.sh",
@@ -79,7 +79,7 @@ const expectedHashes = new Map([
   ],
   [
     "scripts/automation/record-red.sh",
-    "c440e7dc22604f3202c8848d0b0de097447bd4206d1c747d8b622c0b80040f77",
+    "e11a682580353456209ec114ff646984bab5cf4b1c8c15acd7f7972e0c0ed0d1",
   ],
   [
     "scripts/automation/resume-review-fix.sh",
@@ -87,7 +87,7 @@ const expectedHashes = new Map([
   ],
   [
     "scripts/automation/resume-review.sh",
-    "fcec8c1afd22af2b967960aeeb792e23a8ddced8e8aaa945b5db5afbe148b96c",
+    "95797c3132f14e43f3ed560db7122c5b3a881fd05fc95f2cfdd41eaa2e89b88b",
   ],
   [
     "scripts/automation/resume-task.sh",
@@ -115,7 +115,7 @@ const expectedHashes = new Map([
   ],
   [
     "scripts/automation/submit-review.sh",
-    "de8ef1d61973c62b8f23877c4004d647a772ce294cce7724284d0e1c811949e4",
+    "fed0fb92c2ecea40bf049f3b3ea3aa1d29525f1a67684f9881e96901ecfde9e9",
   ],
   [
     "scripts/automation/tests/run-tests.sh",

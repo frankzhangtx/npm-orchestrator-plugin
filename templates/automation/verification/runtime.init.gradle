@@ -10,6 +10,7 @@ gradle.projectsEvaluated {
     }
     def plugins = []
     def tests = []
+    def androidEnvironment = []
     gradle.rootProject.allprojects.toList().sort { it.path }.each { p ->
         ['com.android.application', 'com.android.library', 'com.android.dynamic-feature',
          'com.android.test', 'org.jetbrains.kotlin.android', 'kotlin-android', 'org.jetbrains.kotlin.jvm'].each { id ->
@@ -39,7 +40,8 @@ gradle.projectsEvaluated {
                     }
                 }
                 plugins.add([project:p.path, id:id, implementation:plugin.class.name,
-                    version:pluginVersion, artifactSha256:checksum])
+                    version:pluginVersion, artifactSha256:checksum,
+                    artifactPath:artifact?.isFile() ? artifact.absolutePath : null])
             }
         }
         p.tasks.withType(org.gradle.api.tasks.testing.Test).each { t ->
@@ -49,10 +51,36 @@ gradle.projectsEvaluated {
             tests.add([task:t.path, executable:new File(executable).canonicalPath,
                 languageVersion:metadata?.languageVersion?.toString(), vendor:metadata?.vendor?.toString()])
         }
+        if (['com.android.application', 'com.android.library', 'com.android.dynamic-feature',
+             'com.android.test', 'com.android.asset-pack'].any { p.plugins.hasPlugin(it) }) {
+            def android = p.extensions.findByName('android')
+            def sdkDirectory = null, ndkVersion = null, ndkDirectory = null, compileSdk = null, buildToolsVersion = null
+            def nativeBuildRequired = null
+            def components = p.extensions.findByName('androidComponents')
+            def sdkComponents = readOptional(components, 'sdkComponents')
+            try { sdkDirectory = readOptional(sdkComponents, 'sdkDirectory')?.orNull?.asFile?.canonicalPath } catch (Exception ignored) {}
+            try { ndkDirectory = readOptional(sdkComponents, 'ndkDirectory')?.orNull?.asFile?.canonicalPath } catch (Exception ignored) {}
+            if (sdkDirectory == null) try { sdkDirectory = android?.sdkDirectory?.canonicalPath } catch (Exception ignored) {}
+            try { ndkVersion = android?.ndkVersion?.toString() } catch (Exception ignored) {}
+            if (ndkDirectory == null) try { ndkDirectory = android?.ndkDirectory?.canonicalPath } catch (Exception ignored) {}
+            try { compileSdk = (readOptional(android, 'compileSdkVersion') ?: readOptional(android, 'compileSdk'))?.toString() } catch (Exception ignored) {}
+            try { buildToolsVersion = readOptional(android, 'buildToolsVersion')?.toString() } catch (Exception ignored) {}
+            try {
+                def nativeBuild = readOptional(android, 'externalNativeBuild')
+                if (nativeBuild != null) {
+                    def cmakePath = readOptional(readOptional(nativeBuild, 'cmake'), 'path')
+                    def ndkBuildPath = readOptional(readOptional(nativeBuild, 'ndkBuild'), 'path')
+                    nativeBuildRequired = cmakePath != null || ndkBuildPath != null
+                }
+            } catch (Exception ignored) {}
+            androidEnvironment.add([project:p.path, sdkDirectory:sdkDirectory, ndkVersion:ndkVersion,
+                ndkDirectory:ndkDirectory, compileSdk:compileSdk, buildToolsVersion:buildToolsVersion,
+                nativeBuildRequired:nativeBuildRequired])
+        }
     }
     println('ORCHESTRATOR_BUILD_RUNTIME=' + groovy.json.JsonOutput.toJson([
         version:1, gradleVersion:gradle.gradleVersion, javaVersion:System.getProperty('java.version'),
         javaHome:new File(System.getProperty('java.home')).canonicalPath, javaVendor:System.getProperty('java.vendor'),
-        plugins:plugins, tests:tests.sort { it.task }
+        plugins:plugins, tests:tests.sort { it.task }, androidEnvironment:androidEnvironment.sort { it.project }
     ]))
 }

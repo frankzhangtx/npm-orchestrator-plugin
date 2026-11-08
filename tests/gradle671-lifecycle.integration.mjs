@@ -8,7 +8,7 @@ import test from 'node:test';
 import { legacyRepositories } from './legacy-toolchain.mjs';
 import { discoverGradleProjectConfiguration, runProjectInitialization, runProjectUpgrade,
   installationDoctorChecks, planProjectUninstall, applyProjectUninstall, runDoctor,
-  INSTALLATION_MANIFEST_RELATIVE_PATH } from '../dist/index.js';
+  INSTALLATION_MANIFEST_RELATIVE_PATH, inspectProjectProfile } from '../dist/index.js';
 
 const require = createRequire(import.meta.url);
 const files = root => existsSync(root) ? readdirSync(root, { withFileTypes: true })
@@ -69,9 +69,13 @@ dependencies { testImplementation files(${JSON.stringify(junit)}, ${JSON.stringi
     return run(exe, args, options);
   };
   const discovery = discoverGradleProjectConfiguration(root, run, { timeoutMs: 240000 });
+  const profile = inspectProjectProfile({targetDirectory:root,level:'configuration',timeoutMs:240000});
+  const android = profile.runtime?.androidEnvironment?.find(item=>item.project===':library');
+  assert.equal(android?.buildToolsVersion,'30.0.3');
+  assert(profile.inputs.files.includes('android-build-tools::library:30.0.3'));
   const installed = runProjectInitialization(root, { projectDetection: discovery.detection,
     gradleVerification: discovery.gradleVerification, androidSdkDirectory: sdk, processRunner: runner });
-  assert.equal(installed.managedFileCount, 55);
+  assert.equal(installed.managedFileCount, 72);
   const configFile = join(root, 'automation/config.json');
   const config = JSON.parse(readFileSync(configFile));
   assert(config.androidProject.productionPaths.includes('library/code/kotlin/**'));
@@ -89,6 +93,9 @@ dependencies { testImplementation files(${JSON.stringify(junit)}, ${JSON.stringi
   assert.equal(shell.status, 0, shell.stderr);
   git('add', '.'); git('commit', '-qm', 'Installed legacy fixture');
   const contract = JSON.parse(readFileSync(join(root, 'automation/tasks/TASK-TEMPLATE.json.example')));
+  contract.schemaVersion = 4;
+  for (const field of ['revisionPolicy','buildPolicy','recovery','execution','stageRecovery']) delete contract[field];
+  for (const field of ['compatibility','scope']) delete contract.verification[field];
   Object.assign(contract, { id: 'TASK-LEGACY-SUPPLEMENT', title: 'Return approved answer and retain stable behavior',
     planPath: 'docs/plans/TASK-LEGACY-SUPPLEMENT.md', acceptanceCriteria: ['Return 43 and preserve existing behavior'],
     nonGoals: ['No configuration changes'], targetTests: [{ gradleTask: ':library:testDebugUnitTest', filter: 'example.*' }] });

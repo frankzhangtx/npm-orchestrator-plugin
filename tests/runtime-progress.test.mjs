@@ -142,7 +142,7 @@ test('explicit affected Debug V7 fallback does not rewrite older stored drafts',
     const scoped = f.queue.draft({ ...input, verificationFallbackReason: 'Explicit compatibility validation of the original affected Debug protocol.' });
     assert.equal(scoped.contract.verification.scope.variants, 'debug');
     const preview = f.queue.verificationPreview(contract);
-    assert(!JSON.stringify(preview).includes('Release'));
+    assert(!JSON.stringify(preview.tasks).includes('Release'));
     assert.match(f.queue.approvalText(scoped), /旧版影响范围验证/);
     const stored = f.queue.storage.read().drafts.find(d => d.key === legacy.key);
     assert.deepEqual(stored, legacy); assert.equal(f.queue.approvalText(stored), approval);

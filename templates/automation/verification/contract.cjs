@@ -14,22 +14,25 @@ function matchesPath(pattern, path) {
   return new RegExp(`^${expression}${pattern.endsWith("/") ? ".*" : ""}$`).test(path);
 }
 function validateContract(contract, config) {
+  const adaptation = require('./adaptation-contract.cjs').validateAdaptation(contract);
+  const deviceVerification = adaptation?.verificationKind === 'device';
+  const preservation = adaptation?.taskKind === 'preservation';
   assert(fields(contract, ["schemaVersion", "id", "title", "designApproved", "planPath", "ambiguityPolicy",
     "maxFixLoops", "maxChangedFiles", "allowedPaths", "forbiddenPaths", "allowedWorkflowSkills",
     "acceptanceCriteria", "nonGoals", "targetTests", "deviceTestsRequired", "testPolicy", "verification"],
-    contract.schemaVersion === 9 ? ["testPolicyReason", "recovery", "execution", "stageRecovery", "continuity", "modelContinuation", "buildPolicy", "revisionPolicy"] : contract.schemaVersion === 8 ? ["testPolicyReason", "recovery", "execution", "stageRecovery", "continuity", "modelContinuation"] : contract.schemaVersion === 7 ? ["testPolicyReason", "recovery", "execution", "stageRecovery"] : contract.schemaVersion === 6 ? ["testPolicyReason", "recovery", "execution"] : contract.schemaVersion === 5 ? ["testPolicyReason", "recovery"] : ["testPolicyReason"]), "Invalid inventory contract fields");
+    require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) ? ["testPolicyReason", "recovery", "execution", "stageRecovery", "continuity", "modelContinuation", "buildPolicy", "revisionPolicy", ...(adaptation ? ['adaptation'] : [])] : contract.schemaVersion === 8 ? ["testPolicyReason", "recovery", "execution", "stageRecovery", "continuity", "modelContinuation"] : contract.schemaVersion === 7 ? ["testPolicyReason", "recovery", "execution", "stageRecovery"] : contract.schemaVersion === 6 ? ["testPolicyReason", "recovery", "execution"] : contract.schemaVersion === 5 ? ["testPolicyReason", "recovery"] : ["testPolicyReason"]), "Invalid inventory contract fields");
   assert(require("./contract-protocol.cjs").inventoryVersion(contract.schemaVersion) && /^TASK-[A-Z0-9-]+$/.test(contract.id), "Invalid inventory contract identity");
   require("./contract-protocol.cjs").buildMode(contract);
   if (contract.revisionPolicy !== undefined) {
     const p=contract.revisionPolicy;
-    assert(contract.schemaVersion===9 && fields(p,["version","maxCompatibilityRevisions","maxSupplementalRevisions","autoWithinScope"]) &&
+    assert(require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) && fields(p,["version","maxCompatibilityRevisions","maxSupplementalRevisions","autoWithinScope"]) &&
       p.version===1 && Number.isInteger(p.maxCompatibilityRevisions) && p.maxCompatibilityRevisions>=0 && p.maxCompatibilityRevisions<=2 &&
       Number.isInteger(p.maxSupplementalRevisions) && p.maxSupplementalRevisions>=0 && p.maxSupplementalRevisions<=1 && typeof p.autoWithinScope==="boolean", "Invalid bounded revision policy");
   }
   if (contract.schemaVersion >= 5) require("./recovery.cjs").validateRecoveryPolicy(contract.recovery);
   if (contract.schemaVersion >= 6) require("./recovery.cjs").validateExecutionPolicy(contract.execution);
   if (contract.schemaVersion >= 7) require("./recovery.cjs").validateStageRecoveryPolicy(contract.stageRecovery);
-  if (contract.schemaVersion === 8 || (contract.schemaVersion === 9 && contract.continuity !== undefined)) {
+  if (contract.schemaVersion === 8 || (require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) && contract.continuity !== undefined)) {
     const policy = contract.continuity;
     assert(fields(policy, ["version", "isolatedAutoIntegration", "planningRefresh", "planningInputs"]) && policy.version === 1 &&
       typeof policy.isolatedAutoIntegration === "boolean" && ["reject", "completedQueueTasks"].includes(policy.planningRefresh), "Invalid continuity policy");
@@ -62,19 +65,20 @@ function validateContract(contract, config) {
   assert(typeof contract.deviceTestsRequired === "boolean" && contract.testPolicy === "required", "Inventory verification requires tests");
   assert(!contract.deviceTestsRequired || config.gradleVerification.deviceTestTasks?.length > 0,
     "Device tests are required by this contract but no device test tasks are available");
-  assert(config.unitTestsEnabled !== false, "Inventory verification requires unitTestsEnabled=true");
+  assert(deviceVerification || config.unitTestsEnabled !== false, "Inventory verification requires unitTestsEnabled=true");
   assert(!Object.hasOwn(contract, "testPolicyReason") || typeof contract.testPolicyReason === "string", "Invalid test policy reason");
   assert(Array.isArray(contract.targetTests) && contract.targetTests.length > 0, "Focused tests are required");
   const targets = new Set();
   for (const target of contract.targetTests) {
     assert(fields(target, ["gradleTask", "filter"]) && /^(?::[A-Za-z0-9_.-]+)+$/.test(target.gradleTask), "Inventory verification requires a fully qualified Test task path");
-    assert(config.gradleVerification.focusedTestTasks.includes(target.gradleTask), "Focused test task is not configured");
+    assert((deviceVerification ? config.gradleVerification.deviceTestTasks : config.gradleVerification.focusedTestTasks)?.includes(target.gradleTask), "Focused test task is not configured");
     assert(typeof target.filter === "string" && /^[A-Za-z0-9_.#$*-]+$/.test(target.filter), "Unsafe test filter");
+    if (deviceVerification) assert(/^[A-Za-z_$][A-Za-z0-9_.$]*(?:#[A-Za-z_$][A-Za-z0-9_$]*)?$/.test(target.filter), 'Device filters require an exact class or method');
     const key = JSON.stringify([target.gradleTask, target.filter]);
     assert(!targets.has(key), "Focused test targets must be unique"); targets.add(key);
   }
   const verification = contract.verification;
-  assert(fields(verification, ["version", "maxPreparationFixes", "cases", "inventory"], ["criteriaEvidence", "supplementalTests", "scope", ...(contract.schemaVersion === 9 ? ["compatibility"] : [])]) && verification.version === 2, "Inventory verification requires verification version 2 with explicit inventory policy");
+  assert(fields(verification, ["version", "maxPreparationFixes", "cases", "inventory"], ["criteriaEvidence", "supplementalTests", "scope", ...(require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) ? ["compatibility"] : [])]) && verification.version === 2, "Inventory verification requires verification version 2 with explicit inventory policy");
   if (Object.hasOwn(verification, "scope")) {
     assert(contract.schemaVersion >= 7, "Impact verification requires V7 execution and recovery approval");
     require("./project.cjs").validateVerificationScope(verification.scope);
@@ -82,13 +86,14 @@ function validateContract(contract, config) {
   }
   if (verification.compatibility !== undefined) {
     const policy = verification.compatibility;
-    assert(contract.schemaVersion === 9 && fields(policy, ["version", "maxAttempts", "runtimeDiscovery"]) &&
+    assert(require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) && fields(policy, ["version", "maxAttempts", "runtimeDiscovery"]) &&
       policy.version === 1 && Number.isInteger(policy.maxAttempts) && policy.maxAttempts >= 0 && policy.maxAttempts <= 2 &&
       ["none", "approvedTargets"].includes(policy.runtimeDiscovery), "Invalid finite compatibility policy");
   }
   const bounded = verification.scope?.version === 3;
-  assert(contract.schemaVersion !== 9 || bounded, "V9 requires bounded verification scope");
+  assert(!require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) || bounded, "V9 requires bounded verification scope");
   const baselineExecuted = !bounded || verification.scope.baseline === "execute";
+  assert(!preservation || baselineExecuted, 'Preservation requires an executed passing baseline');
   if (bounded) {
     require("./bounded-scope.cjs").validateTargets(contract.targetTests, "targetTests", false);
     assert(!Object.hasOwn(verification, "supplementalTests"), "Bounded verification requires supplemental tests to be included in the approved targets; runtime scope expansion is not allowed");
@@ -126,16 +131,30 @@ function validateContract(contract, config) {
         (!Object.hasOwn(failure, "messageIncludes") || (text(failure.messageIncludes) && failure.messageIncludes.length >= 3)), "Invalid expected failure");
     }
   }
-  assert(verification.cases.some(item => item.intent === "change"), "At least one changed behavior must provide genuine RED");
+  if (preservation) assert(verification.cases.every(item => item.intent === 'preserve'), 'Preservation cannot contain changed or observed behavior');
+  else assert(verification.cases.some(item => item.intent === "change"), "At least one changed behavior must provide genuine RED");
   const covered = new Set(verification.cases.map(item => item.criterion));
   if (Object.hasOwn(verification, "criteriaEvidence")) {
     assert(Array.isArray(verification.criteriaEvidence), "Invalid criterion evidence mapping");
     const explicit = new Set();
+    const v10Evidence = require("./contract-protocol.cjs").adaptationVersion(contract.schemaVersion);
     for (const evidence of verification.criteriaEvidence) {
-      assert(fields(evidence, ["criterion", "kind", "references"]) && Number.isInteger(evidence.criterion) &&
+      assert(fields(evidence, ["criterion", "kind", "references", ...(v10Evidence ? ["obligation"] : [])]) && Number.isInteger(evidence.criterion) &&
         evidence.criterion >= 1 && evidence.criterion <= contract.acceptanceCriteria.length && !explicit.has(evidence.criterion), "Invalid or duplicate criterion evidence");
       explicit.add(evidence.criterion);
       assert(Array.isArray(evidence.references) && evidence.references.length > 0 && new Set(evidence.references).size === evidence.references.length, "Criterion evidence requires unique references");
+      if (v10Evidence) {
+        assert(evidence.obligation === (evidence.kind === "build" ? "compile" : "behavior") &&
+          (evidence.kind === "behavior" || evidence.kind === "build" || deviceVerification && evidence.kind === "device"),
+        "V10 criterion evidence requires an applicable behavior or compile obligation");
+        if (evidence.kind === "behavior") assert(evidence.references.every(ref =>
+          verification.cases.some(item => item.id === ref && item.criterion === evidence.criterion)),
+        "Behavior evidence must reference a case for the same acceptance criterion");
+        if (evidence.kind === "build") assert(evidence.references.every(ref =>
+          verification.scope?.tasks?.assembleTasks?.includes(ref) &&
+          adaptation.commands.some(command => command.purpose === "auxiliary" && command.kind === "assemble" && command.task === ref)),
+        "Compile evidence must reference a selected and sealed assemble task");
+      }
       const available = evidence.kind === "behavior" ? [...ids] : evidence.kind === "build" ? config.gradleVerification.assembleTasks :
         evidence.kind === "lint" && config.lintEnabled === true ? config.gradleVerification.lintTasks :
         evidence.kind === "device" && contract.deviceTestsRequired ? config.gradleVerification.deviceTestTasks : undefined;
@@ -150,7 +169,9 @@ function validateContract(contract, config) {
       concreteBuilds: project.concreteBuilds, sourceMatchesVariant: project.sourceMatchesVariant
     });
   }
-  assert(!/replace with|TASK-EXAMPLE|\btodo\b|\btbd\b|placeholder/i.test(JSON.stringify(contract)), "Contract contains placeholders");
+  const templateText = JSON.stringify(contract, (key, value) => key === "type" &&
+    value === "org.gradle.internal.serialize.PlaceholderAssertionError" ? "gradle-serialized-assertion" : value);
+  assert(!/replace with|TASK-EXAMPLE|\btodo\b|\btbd\b|placeholder/i.test(templateText), "Contract contains placeholders");
 }
 module.exports = { validateContract, identity, matchesPath, assert };
 if (require.main === module) {

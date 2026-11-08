@@ -20,14 +20,57 @@ function gradleArguments(contract, requestedTasks, config, root, stage = "focuse
   assert(requestedTasks.length > 0 && requestedTasks.every(t => [...allowedTests, ...allowedOther, ...cleanup].includes(t)),
     "Requested Gradle task exceeds the sealed verification boundary");
   const mode = require("./contract-protocol.cjs").buildMode(contract);
+  const model = config?.androidProject?.capabilities;
+  if (require("./contract-protocol.cjs").adaptationVersion(contract.schemaVersion)) {
+    const stageTasks = stage === "focused" ? allowedTests : stage === "build" ? allowedOther :
+      stage === "prepare" ? cleanup : null;
+    assert(stageTasks && requestedTasks.every(task => stageTasks.includes(task)),
+      "Requested Gradle task is outside the approved execution stage");
+    const sealed = contract.adaptation;
+    assert(sealed && Array.isArray(sealed.commands) &&
+      hash(JSON.stringify(sealed.commands)) === sealed.commandsSha256,
+    "Structured command snapshot changed after approval");
+    assert(model && root, "Structured execution requires a verified project model and workspace root");
+    const verified = require("./project.cjs").validateProjectCapabilities(model, root);
+    const builds = new Map(verified.version === 2 ? verified.builds.map(build => [build.id, build.root]) : [[":", verified.buildRoot]]);
+    const discovered = new Map(verified.modules.flatMap(module => module.tasks.map(task => [task.path,
+      {kind:task.kind,localPath:task.localPath ?? task.path,buildId:module.buildId ?? ":"}])));
+    for (const command of sealed.commands) {
+      const actual = discovered.get(command.task);
+      const filterArgs = command.filter === null ? [] : command.kind === "unit" ? ["--tests", command.filter] :
+        [`-Pandroid.testInstrumentationRunnerArguments.class=${command.filter}`];
+      assert(actual && actual.kind === command.kind && actual.localPath === command.localTask &&
+        actual.buildId === command.buildId && builds.get(command.buildId) === command.targetBuildRoot &&
+        command.invocationBuildRoot === verified.buildRoot &&
+        command.wrapper === (verified.buildRoot === "." ? "gradlew" : `${verified.buildRoot}/gradlew`) &&
+        JSON.stringify(command.args) === JSON.stringify([command.task,...filterArgs,
+          "--no-configuration-cache","--console=plain"]),
+      "Structured command no longer matches the discovered build identity");
+    }
+    for (const target of [...contract.targetTests,...contract.verification.scope.regressionTests])
+      assert(sealed.commands.some(command => command.purpose === "behavior" &&
+        command.task === target.gradleTask && command.filter === target.filter),
+      "Requested test filter is absent from the approved structured commands");
+    assert(requestedTasks.every(task => cleanup.includes(task) || sealed.commands.some(command => command.task === task)),
+      "Requested Gradle task is absent from the approved structured commands");
+  }
+  const identities = model?.version === 2 ? (() => {
+    assert(root, "Composite execution requires a verified workspace root");
+    require("./project.cjs").validateProjectCapabilities(model, root);
+    return Object.fromEntries(model.builds.map(build =>
+      [fs.realpathSync(path.resolve(root, build.root)), build.id]));
+  })() : null;
   let policyArgs = [];
   if (mode === "allowlist") {
     assert(root, "Allowlist execution requires a verified workspace root");
     const buildRoot = require("./project.cjs").gradleBuildRoot(config, root);
     const rules = require("./build-policy.cjs").runtimeRules(contract, root, buildRoot, requestedTasks, stage);
-    policyArgs = ["--init-script", path.join(__dirname, "build-graph.init.gradle"), `-Dorchestrator.buildRules=${JSON.stringify(rules)}`];
+    policyArgs = ["--init-script", path.join(__dirname, "build-graph.init.gradle"),
+      `-Dorchestrator.buildRules=${JSON.stringify(rules)}`, `-Dorchestrator.policyRoot=${fs.realpathSync(root)}`];
   }
-  return [...policyArgs, `-Dorchestrator.buildMode=${mode}`, "--build-cache", "--no-configuration-cache", "--init-script", path.join(__dirname, "bounded.init.gradle"),
+  return [...policyArgs, `-Dorchestrator.buildMode=${mode}`,
+    ...(identities ? [`-Dorchestrator.buildIdentities=${JSON.stringify(identities)}`] : []),
+    "--build-cache", "--no-configuration-cache", "--init-script", path.join(__dirname, "bounded.init.gradle"),
     `-Dorchestrator.allowedTests=${JSON.stringify(requestedTasks.filter(t => allowedTests.includes(t)))}`,
     `-Dorchestrator.allowedClean=${JSON.stringify(requestedTasks.filter(t => cleanup.includes(t)))}`,
     `-Dorchestrator.requestedVerification=${JSON.stringify(requestedTasks)}`,
@@ -72,7 +115,11 @@ function prepareBuild(contractFile, configFile, root, evidence) {
   fs.writeFileSync(file, JSON.stringify(record, null, 2) + "\n");
 }
 function verificationPhases(contract, plan, phase, hasSelectedBaseline = false) {
-  if (bounded(contract) && phase !== "integration") return ["focused", "inventory-check"];
+  if (bounded(contract) && phase !== "integration") {
+    const compileEvidence = contract.schemaVersion === 10 && phase === "review" &&
+      contract.verification.criteriaEvidence?.some(item => item.obligation === "compile");
+    return ["focused", ...(compileEvidence ? ["assemble"] : []), "inventory-check"];
+  }
   return ["focused", ...(plan.testSelection?.mode === "selected" ? ["selected"] :
     ["unit", ...(contract.verification.scope.version === 2 && hasSelectedBaseline ? ["baseline-regression"] : [])]),
     "assemble", "lint", "device", "inventory-check"];

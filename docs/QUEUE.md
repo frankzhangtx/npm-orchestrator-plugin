@@ -11,6 +11,23 @@ through bounded `list` pages and reads exact UTF-8 content through bounded
 `readChunk` pages. Every cursor is tied to the same `planningHead` and query;
 changing the commit, path, prefix or query rejects the cursor.
 
+## Project adaptation evidence in the current candidate
+
+The read-only doctor tool can request static, configuration, or exact graph
+evidence. Verification selection requires the fixed `planningHead` and reads
+the reviewed project policy from that commit. A missing policy may yield an
+authority-free, narrowed `verificationPolicySuggestion`; it must be reviewed
+and applied before contract sealing. A focused Test task compiles its inputs;
+`includeAssemble` adds a separate artifact build only when requested. Queue
+admission still requires an approved contract. Multiple equally suitable test
+or assemble tasks block automatic selection until the policy narrows them.
+
+`project-profile refresh` writes diagnostic evidence only while the queue is
+idle. `project-policy auto-apply` also requires an idle queue and an explicit
+project opt-in, and can only narrow an existing policy. Added tasks, environment
+keys, or a changed build mode require explicit review. These operations do not
+revise contracts already approved or restore stale execution evidence.
+
 ## Normal use
 
 Start OpenCode with `scheduled-planner` and use `/change`. Approve the displayed

@@ -58,6 +58,26 @@ test("large inventories cannot truncate task status or any registered review que
   } finally { f.cleanup(); }
 });
 
+test("status counts distinct behavior and compile obligations without truncating their report", async () => {
+  const f=fixture();
+  try {
+    const item=enqueue(f,"TASK-OBLIGATIONS");
+    const directory=join(f.queue.storage.runtime,"evidence",item.taskId);
+    mkdirSync(directory,{recursive:true});
+    const report={state:"READY_TO_COMMIT",criteriaEvidence:[
+      {criterion:1,requirement:"Behavior",obligations:[{kind:"behavior",references:["CASE-1"],phase:"GREEN"}]},
+      {criterion:2,requirement:"Artifact",obligations:[{kind:"compile",references:[":app:assembleDebug"],phase:"REVIEW"}]}]};
+    writeFileSync(join(directory,"acceptance-report.json"),JSON.stringify(report));
+    const tool=createQueueTools(f.root).android_orchestrator_queue;
+    const status=JSON.parse(await tool.execute({action:"status",key:item.key},context(f)));
+    assert.deepEqual(status.acceptanceEvidence,{state:"READY_TO_COMMIT",criterionCount:2,
+      behaviorCount:1,compileCount:1,detailsResource:"acceptance-report"});
+    const page=JSON.parse(await tool.execute({action:"readEvidence",key:item.key,
+      name:"acceptance-report",evidenceSha256:status.evidence["acceptance-report"].sha256},context(f)));
+    assert.deepEqual(JSON.parse(page.content),report);
+  } finally {f.cleanup();}
+});
+
 test("evidence chunks preserve exact Unicode JSON and reject stale or cross-resource cursors", async () => {
   const f = fixture();
   try {

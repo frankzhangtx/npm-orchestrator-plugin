@@ -26,6 +26,10 @@ test('GREEN and Review defer packaging and supplemental tests to the fixed final
  const c=contract(),p={testSelection:{mode:'selected'}};
  for(const phase of ['green','review'])assert.deepEqual(verificationPhases(c,p,phase),['focused','inventory-check']);
  assert.deepEqual(verificationPhases(c,p,'integration'),['focused','selected','assemble','lint','device','inventory-check']);
+ c.schemaVersion=10;
+ c.verification.criteriaEvidence=[{criterion:1,kind:'build',references:[':app:assembleFreeDebug'],obligation:'compile'}];
+ assert.deepEqual(verificationPhases(c,p,'green'),['focused','inventory-check']);
+ assert.deepEqual(verificationPhases(c,p,'review'),['focused','assemble','inventory-check']);
  c.verification.scope.version=2;
  assert.deepEqual(verificationPhases(c,p,'green'),['focused','selected','assemble','lint','device','inventory-check']);
  assert.deepEqual(gradleArguments(c,[':app:testFreeDebugUnitTest']),[]);

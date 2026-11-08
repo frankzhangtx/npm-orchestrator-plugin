@@ -148,6 +148,7 @@ export {
   formatProjectInitializationResult,
   planProjectInitialization,
   planProjectResourceInputs,
+  previewProjectInitializationConflicts,
   runInitProcess,
   runProjectInitialization,
   verifyInitializedProject,
@@ -249,3 +250,17 @@ export {
   type OpenCodeConfigMergePlan,
   type OpenCodeConfigMergeResult,
 } from "./installer/opencode-config.js";
+export { validateProjectProfile } from "./adaptation/schema.js";
+export { inspectProjectProfile } from "./adaptation/index.js";
+export { PROJECT_ADAPTER_REGISTRY, selectProjectAdapters } from "./adaptation/registry.js";
+export type { AdapterRegistration, AdapterFamily, AdapterContext, AdapterProbeResult } from "./adaptation/registry.js";
+export { validateProjectVerificationPolicy, planTaskVerification, resolveStructuredGradleCommand, selectTaskVerification, suggestProjectVerificationPolicy, compareVerificationCommand, profileFactsSha256 } from "./adaptation/policy.js";
+export type { ProjectVerificationPolicy, ProjectVerificationPolicySuggestion, TaskVerificationDemand, TaskVerificationProposal, StructuredGradleCommand, ResolvedGradleCommand, VerificationSelectionRequest, VerificationSelectionResult } from "./adaptation/policy.js";
+export { previewProjectPolicy, applyProjectPolicy, applyProjectPolicyWithinScope,
+  rollbackProjectPolicy } from "./adaptation/policy-transaction.js";
+export type { ProjectPolicyPreview } from "./adaptation/policy-transaction.js";
+export { previewProjectProfileRefresh, refreshProjectProfile, readStoredProjectProfile,
+  rollbackProjectProfile } from "./adaptation/profile-store.js";
+export type { ProjectProfileRefreshPreview } from "./adaptation/profile-store.js";
+export type { ProjectProfile, ProjectProfileOptions, ProjectProbeLevel, CapabilityStatus, AdapterSelection,
+  ProfileDiagnostic, ProjectInputBinding } from "./adaptation/types.js";

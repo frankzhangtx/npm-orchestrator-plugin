@@ -68,6 +68,7 @@ export {
   formatProjectInitializationResult,
   planProjectInitialization,
   planProjectResourceInputs,
+  previewProjectInitializationConflicts,
   runInitProcess,
   runProjectInitialization,
   verifyInitializedProject,

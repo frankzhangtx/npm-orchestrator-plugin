@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased local adaptation candidate - 2026-11-03
+
+- Add static/configuration/graph project capability profiles, verified runtime
+  and adapter observations, private input bindings, and exact graph diagnostics.
+- Select build and JVM unit-test commands from observed tasks within an
+  explicit project policy. Ambiguous variants block selection; V10 contracts
+  seal profile, policy, command, and verification-plan digests.
+- Add diagnostic profile preview/refresh/show/rollback and project policy
+  preview/apply/rollback. Project opt-in permits automatic narrowing only;
+  expanded permissions still need explicit review.
+- Add reviewed per-file conflict acceptance for manual V3 installations,
+  preserving backups and historical tasks in a cctest copy.
+- Validate older and newer Android/JVM toolchains, included builds,
+  multi-module variants, Robolectric, and strict exact-unit-test behavior in
+  isolated local fixtures. Native business-task trials and independent source
+  review remain pending.
+
 ## 1.5.0 - 2026-10-23 (local, unpublished)
 
 - Default new capability-based contracts to bounded verification scope V3 with

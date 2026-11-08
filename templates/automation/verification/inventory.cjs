@@ -108,15 +108,18 @@ function evaluateBaseline(contract, collection) {
 function matchesFailureOrigin(expected, actual, test) {
   if (!Array.isArray(actual.stack) || !actual.stack.length) return false;
   const frames = actual.stack.map(frame => typeof frame === "string" &&
-    /^(?:[^/]+\/)?(.+)\.([^.(]+)\(([^():]+)(?::([0-9]+))?\)$/.exec(frame));
+    /^(.+)\.([^.(]+)\(([^():]+)(?::([0-9]+))?\)$/.exec(frame.replace(/^[^/]+\//, "").replace(/^\//, "")));
   if (frames.some(frame => !frame)) return false;
   const methodName = test.name.replace(/\[[^\]]*\]$/, "").replace(/\([^)]*\)$/, "");
+  const sameTestMethod = frameMethod => frameMethod === methodName ||
+    (frameMethod.startsWith(`lambda$${methodName}$`) && /^\d+$/.test(frameMethod.slice(`lambda$${methodName}$`.length)));
   // Before/after hooks, rules and initialization failures do not include the
   // test body's invocation. Merely sharing an exception/message is not RED.
-  if (!frames.some(frame => frame[1] === test.className && frame[2] === methodName)) return false;
+  if (!frames.some(frame => frame[1] === test.className && sameTestMethod(frame[2]))) return false;
   const origin = typeof expected.origin === "object" ? expected.origin : { className: test.className, methodName };
   const first = frames.find(frame => !/^(?:org\.junit\.(?:Assert|ComparisonFailure)$|org\.junit\.jupiter\.api\.(?:Assertions|AssertionUtils|Assert\w+)$|org\.opentest4j\.|kotlin\.test\.|org\.hamcrest\.MatcherAssert$|org\.assertj\.core\.)/.test(frame[1]));
-  return Boolean(first && first[1] === origin.className && first[2] === origin.methodName &&
+  return Boolean(first && first[1] === origin.className &&
+    (first[2] === origin.methodName || (origin.className === test.className && origin.methodName === methodName && sameTestMethod(first[2]))) &&
     (!origin.fileName || first[3] === origin.fileName) && (!origin.lineNumber || Number(first[4]) === origin.lineNumber));
 }
 function evaluateCoverage(contract, baseline, collection, phase, manifest) {
@@ -157,7 +160,9 @@ function evaluateCoverage(contract, baseline, collection, phase, manifest) {
   requireThat(coverage.length === 0, "COVERAGE_MISMATCH", "Focused test coverage changed", coverage);
   requireThat(mismatches.length === 0, "CASE_EXPECTATION_MISMATCH", "Behavior or existing regression results do not match the approved expectations", mismatches);
   const expectedRed = cases.filter(item => item.intent === "change" && item.actual.result === "FAILURE").length;
-  requireThat(phase !== "red" || expectedRed > 0, "CASE_EXPECTATION_MISMATCH", "No approved failing behavior provides RED");
+  const preservation = require("./adaptation-contract.cjs").isPreservationContract(contract);
+  requireThat(phase !== "red" || (preservation ? expectedRed === 0 : expectedRed > 0),
+    "CASE_EXPECTATION_MISMATCH", preservation ? "Preservation cannot fabricate RED" : "No approved failing behavior provides RED");
   return { cases, summary: { declared: contract.verification.cases.length, regression: cases.filter(item => item.classification === "regression").length,
     total: cases.length, expectedRed, skipped: cases.filter(item => item.actual.result === "SKIPPED").length } };
 }
@@ -230,7 +235,7 @@ function unchangedProduction(root, contract, config, patterns, phase, evidence) 
   const invalid = changed.filter(file => !ignored.has(file) && (phase === "baseline" || !isTest(config, patterns, file)));
   requireThat(invalid.length === 0, "EVIDENCE_CHANGED", "Baseline/RED requires unchanged production and configuration", invalid.map(file => ({ path: file })));
 }
-function collectorHash() { return digest(["contract.cjs", "inventory.cjs", "project.cjs", "collect.init.gradle", "runtime.init.gradle", "baseline-snapshot.cjs", "bounded-execution.cjs", "bounded.init.gradle", "bounded-scope.cjs"].map(file => [file, fileHash(path.join(__dirname, file))])); }
+function collectorHash() { return digest(["contract.cjs", "inventory.cjs", "project.cjs", "collect.init.gradle", "runtime.init.gradle", "baseline-snapshot.cjs", "bounded-execution.cjs", "bounded.init.gradle", "bounded-scope.cjs", "adaptation-contract.cjs", "device-instrumentation.cjs", "device-lease.cjs", "device-execution.cjs"].map(file => [file, fileHash(path.join(__dirname, file))])); }
 
 function captureSnapshotBaseline(contractFile, configFile, root, evidence) {
   root = fs.realpathSync(root);
@@ -243,7 +248,7 @@ function captureSnapshotBaseline(contractFile, configFile, root, evidence) {
   unchangedProduction(root, contract, config, patterns, "baseline", evidence);
   const repositoryBefore = worktree(root, excluded), testSnapshot = snapshot(root, config, patterns, excluded);
   const sources = Object.fromEntries(testSnapshot.filter(item => /\.(java|kt)$/.test(item.path)).map(item => [item.path, fs.readFileSync(path.join(root, item.path), "utf8")]));
-  const sourceDefinitions = testSnapshot.map(item => policy.describeTestSource(fs.readFileSync(path.join(root, item.path), "utf8"), item.path, contract.schemaVersion === 9 ? {sources} : {})).filter(Boolean);
+  const sourceDefinitions = testSnapshot.map(item => policy.describeTestSource(fs.readFileSync(path.join(root, item.path), "utf8"), item.path, require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) ? {sources} : {})).filter(Boolean);
   const project = require("./project.cjs"), buildRoot = project.gradleBuildRoot(config, root);
   const environmentSha256 = project.buildEnvironmentBinding(buildRoot);
   const startedAt = new Date().toISOString();
@@ -331,7 +336,7 @@ function runGradle(root, config, contract, phase, directory, discovery) {
   atomic(path.join(directory, "process.json"), { status: result.status, signal: result.signal, error: result.error?.message ?? null, args, cwd: buildRoot });
   if (contract.schemaVersion >= 7 && phase !== "baseline" && result.status !== 0 && !result.signal && !result.error) {
     const failure = require("./recovery.cjs").classifyFailure({ phase, exitCode: result.status, log: fs.readFileSync(path.join(directory, "gradle.log"), "utf8") });
-    if (failure.retryable || (contract.schemaVersion === 9 && ["compatibility", "testPreparation"].includes(failure.category))) {
+    if (failure.retryable || (require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) && ["compatibility", "testPreparation"].includes(failure.category))) {
       const error = new InventoryError(failure.category === "compatibility" ? "BUILD_POLICY_MISMATCH" : "ENVIRONMENT_FAILURE", `Gradle ${failure.category} failure: ${failure.reasonCode}`);
       error.failure = failure; throw error;
     }
@@ -339,7 +344,14 @@ function runGradle(root, config, contract, phase, directory, discovery) {
   let events;
   try { events = fs.readFileSync(request.output, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line)); }
   catch { throw new InventoryError("INCOMPLETE_COLLECTION", "Invalid or truncated collector output"); }
-  const collection = validateCollection(events, request, result.status, discovery);
+  let collection;
+  try { collection = validateCollection(events, request, result.status, discovery); }
+  catch (error) {
+    if (error.code === "EXECUTION_FAILURE" && result.status !== 0) error.failure =
+      require("./recovery.cjs").classifyFailure({ phase, exitCode: result.status,
+        log: fs.readFileSync(path.join(directory, "gradle.log"), "utf8") });
+    throw error;
+  }
   let runtime;
   try { runtime = require("./project.cjs").parseBuildRuntime(fs.readFileSync(path.join(directory, "gradle.log"), "utf8")); }
   catch (error) { throw new InventoryError("INCOMPLETE_COLLECTION", error.message); }
@@ -369,7 +381,7 @@ function runPhaseInternal(phase, contractFile, configFile, root, evidence, verif
   root = fs.realpathSync(root);
   const contract = read(contractFile), config = read(configFile);
   validateContract(contract, config);
-  const inheritedBudget = contract.schemaVersion === 9 ? require("./recovery.cjs").readRevisionBudget(root, evidence) : null;
+  const inheritedBudget = require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) ? require("./recovery.cjs").readRevisionBudget(root, evidence) : null;
   if (inheritedBudget && phase !== "baseline") {
     for (const original of inheritedBudget.originalTests) {
       const file = require("./build-policy.cjs").contained(root, original.path);
@@ -417,6 +429,11 @@ function runPhaseInternal(phase, contractFile, configFile, root, evidence, verif
       checkFiles(evidence, red.files);
       checkEvaluation(evidence, manifest, "red");
       requireThat(red.structuredCasesVerified === true && manifest.valid === true && manifest.phase === "red", "EVIDENCE_CHANGED", "Valid sealed RED evidence is required");
+      const preservation = require("./adaptation-contract.cjs").isPreservationContract(contract);
+      requireThat(preservation ? red.exitCode === 0 && red.exitCodeMeaning === "approved-preservation-baseline-pass" &&
+        red.expectedFailureCount === 0 && manifest.summary.expectedRed === 0 :
+        red.exitCode !== 0 && red.exitCodeMeaning === "approved-case-failure" && red.expectedFailureCount > 0,
+      "EVIDENCE_CHANGED", "Sealed behavior evidence differs from the approved task kind");
       for (const file of [redFile, manifestFile, path.join(evidence, "test-preflight.json")]) bindInput(file);
       if (snapshotBaseline) {
         requireThat(manifest.testIdentityOrigin === "RED_EXECUTION" && manifest.runtime, "EVIDENCE_CHANGED", "Snapshot tasks require actual RED test identities and runtime");
@@ -457,11 +474,11 @@ function runPhaseInternal(phase, contractFile, configFile, root, evidence, verif
       const file = path.join(attempts, name, "evaluation.json");
       return name.startsWith("red-") && fs.existsSync(file) && read(file).failure?.retryable === true;
     }).length : 0;
-    const records = contract.schemaVersion === 9 ? fs.readdirSync(attempts).filter(name => name.startsWith("red-")).map(name => {
+    const records = require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) ? fs.readdirSync(attempts).filter(name => name.startsWith("red-")).map(name => {
       const file = path.join(attempts, name, "evaluation.json"); return fs.existsSync(file) ? read(file) : null;
     }) : [];
     const compatibilityAttempts = records.filter(record => record?.failure?.category === "compatibility");
-    if (contract.schemaVersion === 9) {
+    if (require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion)) {
       requireThat(records.every(record => record !== null), "RECOVERY_REQUIRES_DIAGNOSIS", "Interrupted RED has no durable outcome; diagnose it before retrying");
       const compatibilityUsed = compatibilityAttempts.length + (inheritedBudget?.compatibilityFailures ?? 0);
       const compatibilityLimit = inheritedBudget?.compatibilityLimit ?? contract.verification.compatibility?.maxAttempts ?? 0;
@@ -497,7 +514,7 @@ function runPhaseInternal(phase, contractFile, configFile, root, evidence, verif
     const before = snapshot(root, config, patterns, excluded), repositoryBefore = worktree(root, excluded);
     let sourceChanges;
     if (snapshotBaseline && phase === "red") {
-      sourceChanges = snapshotPolicy.assertTestSnapshotPreserved(root, baseline, before, contract.schemaVersion === 9, contract.schemaVersion === 9 && contract.verification.compatibility?.runtimeDiscovery === "approvedTargets");
+      sourceChanges = snapshotPolicy.assertTestSnapshotPreserved(root, baseline, before, require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion), require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) && contract.verification.compatibility?.runtimeDiscovery === "approvedTargets");
       const declaredNames = contract.verification.cases.map(item => ({ className: item.test.className, name: item.test.name.replace(/\[[^\]]*\]$/, "").replace(/\([^)]*\)$/, "") }));
       requireThat(sourceChanges.every(change => (change.addedMethods ?? []).every(name => declaredNames.some(item => item.className === change.className && item.name === name))),
         "COVERAGE_MISMATCH", "An appended test method is not declared by the approved contract", sourceChanges);
@@ -531,7 +548,7 @@ function runPhaseInternal(phase, contractFile, configFile, root, evidence, verif
         const method = item.name.replace(/\[[^\]]*\]$/, "").replace(/\([^)]*\)$/, "");
         return baseline.sourceDefinitions.some(definition => definition.mapping === "ordinary-tests" &&
           definition.className === item.className && definition.methods.includes(method)) ||
-          (contract.schemaVersion === 9 && sourceChanges.some(change => change.className === item.className && change.inheritedMethods?.includes(method)));
+          (require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) && sourceChanges.some(change => change.className === item.className && change.inheritedMethods?.includes(method)));
       }),
         discoverRuntime ? "TEST_FRAMEWORK_COMPATIBILITY" : "COVERAGE_MISMATCH", "A non-declared RED case does not match an existing test definition in the source snapshot; new or unknown cases cannot be called old regressions", baseline.cases);
       requireThat(baseline.cases.every(item => item.result === "SUCCESS"), "CASE_EXPECTATION_MISMATCH", "Undeclared regression cases must actually pass during RED; snapshot capture did not establish prior outcomes", baseline.cases.filter(item => item.result !== "SUCCESS"));
@@ -543,7 +560,7 @@ function runPhaseInternal(phase, contractFile, configFile, root, evidence, verif
       throw error;
     }
     const report = { schemaVersion: 1, taskId: contract.id, phase, attempt: number, attemptPath, startedAt, finishedAt: new Date().toISOString(),
-      valid: true, reasonCode: phase === "red" ? "VALID_RED" : "VALID_INVENTORY", binding, ...evaluation, testPatterns: patterns, testSnapshot: after,
+      valid: true, reasonCode: phase === "red" ? require("./adaptation-contract.cjs").isPreservationContract(contract) ? "VALID_PRESERVATION_BASELINE" : "VALID_RED" : "VALID_INVENTORY", binding, ...evaluation, testPatterns: patterns, testSnapshot: after,
       processExitCode: collection.processExitCode, runtime: collection.runtime,
       environmentSha256: require("./project.cjs").buildEnvironmentBinding(require("./project.cjs").gradleBuildRoot(config, root), collection.runtime),
       verifiedHead: head, worktreeSha256: repositoryBefore,
@@ -558,14 +575,16 @@ function runPhaseInternal(phase, contractFile, configFile, root, evidence, verif
       atomic(redFile, { schemaVersion: 4, taskId: contract.id, binding, attemptPath, files, structuredCasesVerified: true,
         baselineInventorySha256: fileHash(baselineFile), manifestSha256: fileHash(manifestFile),
         preflightSha256: fileHash(path.join(evidence, "test-preflight.json")), processExitCode: collection.processExitCode,
-        expectedFailureCount: evaluation.summary.expectedRed, exitCode: 1, exitCodeMeaning: "approved-case-failure" }, true);
+        expectedFailureCount: evaluation.summary.expectedRed,
+        exitCode: require("./adaptation-contract.cjs").isPreservationContract(contract) ? 0 : 1,
+        exitCodeMeaning: require("./adaptation-contract.cjs").isPreservationContract(contract) ? "approved-preservation-baseline-pass" : "approved-case-failure" }, true);
     }
     if (phase === "green") atomic(path.join(evidence, "green-inventory.json"), { ...report, files, redSha256: fileHash(redFile), manifestSha256: fileHash(manifestFile),
       supplementSha256: supplement ? fileHash(path.join(evidence, "test-supplement.json")) : null });
     atomic(path.join(evidence, "inventory-status.json"), { ...report, nextAction: null });
     return report;
   } catch (error) {
-    if (contract.schemaVersion === 9) {
+    if (require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion)) {
       error.failure ??= require("./recovery.cjs").classifyFailure({phase,reasonCode:error.code ?? "EXECUTION_FAILURE",log:error.message,exitCode:null});
       error.failure = {...error.failure,inputFingerprint:digest([worktree(root, excluded), binding]),classificationVersion:1,
         budget: error.failure.category === "compatibility" ? "compatibility" : error.failure.retryable ? "environment" : "preparation"};

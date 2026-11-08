@@ -9,6 +9,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertAuthorized, continuityPolicy, isolatedAutoIntegrationAuthorized, planningInputsDigest, matchesPath, now, TaskQueue, type QueueItem, type QueueRun } from "./queue.js";
 import { atomicJson, fileLock, git, gitBuffer, invariant, processIdentity, readJson, recoverLock, safePath, sha256 } from "./storage.js";
+import { workerEnvironmentReferences } from "./execution-environment.js";
+import { gradleBuildRoot } from "../installer/project-capabilities.js";
+import { readStoredProjectProfile } from "../adaptation/profile-store.js";
+import { profileFactsSha256 } from "../adaptation/policy.js";
+import { recheckProjectProfileInputs } from "../adaptation/fingerprint.js";
 
 interface Workspace {
   taskId: string; sourceRoot: string; originalBranch: string; baselineHead: string;
@@ -67,6 +72,7 @@ export class QueueExecutor {
   private readonly evidence: string;
   private readonly workspacePath: string;
   private readonly previousAgentRuns: number;
+  private readonly approvalEnvironment = { ...process.env };
   constructor(readonly queue: TaskQueue, readonly run: QueueRun) {
     const item = queue.item(run.key);
     this.evidence = join(queue.storage.runtime, "evidence", item.taskId);
@@ -75,6 +81,21 @@ export class QueueExecutor {
     this.previousAgentRuns = existsSync(runs) ? readFileSync(runs, "utf8").trim().split("\n").filter(Boolean).length : 0;
   }
   private item(): QueueItem { return this.queue.item(this.run.key); }
+  private assertAdaptationFresh(): void {
+    const item = this.item();
+    if (Number(item.contract.schemaVersion) < 10) return;
+    const stored = readStoredProjectProfile(item.sourceRoot);
+    invariant(stored, "Approved project profile is missing; refresh the proposal");
+    const approved = item.contract.adaptation as { profileSha256: string; inputFingerprint: string };
+    invariant(profileFactsSha256(stored.profile) === approved.profileSha256 &&
+      stored.profile.inputsSha256 === approved.inputFingerprint,
+    "Stored project profile differs from the approved adaptation; refresh the proposal");
+    recheckProjectProfileInputs(stored.profile, this.approvalEnvironment);
+  }
+  private async runStageScript(root: string, name: string, args: string[]): Promise<void> {
+    this.assertAdaptationFresh();
+    await script(root, name, args, this.run.id);
+  }
   private workspace(): Workspace { return readJson<Workspace>(this.workspacePath); }
   private state(): string {
     const path = join(this.queue.storage.runtime, "state", `${this.item().taskId}.json`);
@@ -302,7 +323,7 @@ export class QueueExecutor {
       this.setState("PENDING", "Approved V5 baseline recovery; retaining all previous attempts and budgets");
     }
     try {
-      await script(workspace.taskRoot, "claim-task.sh", [item.taskId], this.run.id);
+      await this.runStageScript(workspace.taskRoot, "claim-task.sh", [item.taskId]);
     } finally {
       const ledger = join(this.evidence, "baseline-recovery.json");
       this.queue.storage.transaction(document => {
@@ -323,6 +344,7 @@ export class QueueExecutor {
     }
   }
   private async integrate(recovery = false): Promise<void> {
+    this.assertAdaptationFresh();
     this.assertOwner();
     invariant(this.item().request?.kind !== "abort", "Approved abort requested; stop before automatic local commit");
     const item = this.item();
@@ -521,14 +543,14 @@ export class QueueExecutor {
     git(workspace.taskRoot, ["switch", workspace.taskBranch]);
     atomicJson(this.workspacePath, { ...workspace, baselineHead: target, originalBaselineHead: workspace.originalBaselineHead ?? workspace.baselineHead, revalidationRunId: this.run.id, reviewCycles: workspace.reviewCycles + 1, repositoryLeaseRequired: true });
     helper(workspace.taskRoot, "automation_assert_planning_artifacts_sealed", [item.taskId, workspace.taskRoot], this.run.id);
-    await script(workspace.taskRoot, "verify-task.sh", [item.taskId], this.run.id);
+    await this.runStageScript(workspace.taskRoot, "verify-task.sh", [item.taskId]);
     const readyPath = join(this.evidence, "ready.json");
     const ready = readJson<Record<string, unknown>>(readyPath);
     atomicJson(join(this.evidence, `ready-before-${this.run.id}.json`), ready);
     const diff = helper(workspace.taskRoot, "automation_worktree_diff_sha", [workspace.taskRoot], this.run.id);
     atomicJson(readyPath, { ...ready, diffSha256: diff, baselineHead: target, revalidatedAt: now() });
     this.setState("READY_FOR_REVIEW", "New baseline verified; a fresh independent Review and human acceptance are required");
-    await script(item.sourceRoot, "orchestrate-task.sh", [item.taskId], this.run.id);
+    await this.runStageScript(item.sourceRoot, "orchestrate-task.sh", [item.taskId]);
     atomicJson(revalidationPath, { previous: workspace, target, state: "REVIEWED", completedAt: now() });
   }
   private async resumeVerification(): Promise<void> {
@@ -554,8 +576,8 @@ export class QueueExecutor {
       atomicJson(join(this.evidence, `pre-red-resumption-${this.run.id}.json`), {version: 1, ...approved, runId: this.run.id, executionDeadline: item.executionDeadline, state: "AUTHORIZED", at: now()});
     }
     this.setState(["green", "red"].includes(approved.phase) ? "CODING" : "REVIEWING", "Resuming the sealed candidate with original baseline, attempts and execution deadline retained");
-    if (approved.phase === "green") await script(workspace.taskRoot, "quality-gate.sh", [item.taskId], this.run.id);
-    await script(item.sourceRoot, "orchestrate-task.sh", [item.taskId], this.run.id);
+    if (approved.phase === "green") await this.runStageScript(workspace.taskRoot, "quality-gate.sh", [item.taskId]);
+    await this.runStageScript(item.sourceRoot, "orchestrate-task.sh", [item.taskId]);
     if (this.state() === "READY_TO_COMMIT" && this.item().request?.kind !== "abort") await this.integrate();
   }
   async execute(): Promise<void> {
@@ -563,12 +585,33 @@ export class QueueExecutor {
     try {
       this.assertOwner();
       const item = this.item();
+      if (this.run.kind !== "abort") {
+        this.assertAdaptationFresh();
+        const stored = Number(item.contract.schemaVersion) >= 10 ? readStoredProjectProfile(item.sourceRoot) : null;
+        if (stored) process.env.AUTOMATION_APPROVED_PROFILE_ENV_JSON = JSON.stringify(Object.fromEntries(
+          ["ANDROID_HOME", "ANDROID_SDK_ROOT", "GRADLE_OPTS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"].map(key =>
+            [key, this.approvalEnvironment[key] ?? null])));
+        // Validate source-only inputs inside the executor's durable failure path.
+        // Ignored files remain in the source tree and are never copied wholesale.
+        const references = workerEnvironmentReferences(item.sourceRoot,
+          gradleBuildRoot(this.queue.config(), item.sourceRoot), process.env,
+          stored?.profile.runtime?.tests.map(test => test.executable) ?? []);
+        if (references.sdkDirectory) {
+          process.env.ANDROID_HOME = references.sdkDirectory;
+          process.env.ANDROID_SDK_ROOT = references.sdkDirectory;
+        }
+        process.env.ORCHESTRATOR_PROJECT_INPUT_FILES_JSON = JSON.stringify(references.privateFiles);
+      }
+      if (process.env.AUTOMATION_WORKER_TOKEN) {
+        // This internal daemon setting must not alter the approved input binding.
+        process.env.GRADLE_OPTS = `${process.env.GRADLE_OPTS ?? ""} -Dorg.gradle.daemon=false`.trim();
+      }
       switch (this.run.kind) {
         case "execute":
           if (this.prepare()) {
             if (Number(item.contract.schemaVersion) >= 5) await this.captureBaseline();
             this.restoreRevisionTests();
-            await script(item.sourceRoot, "orchestrate-task.sh", [item.taskId], this.run.id);
+            await this.runStageScript(item.sourceRoot, "orchestrate-task.sh", [item.taskId]);
             if (this.state() === "READY_TO_COMMIT" && this.item().request?.kind !== "abort") await this.integrate();
           } else {
             error = this.item().precondition ? readinessMessage(this.item().precondition!) : readJson<{refresh: {reason: string}}>(join(this.evidence, "planning-baseline.json")).refresh.reason;
@@ -577,7 +620,7 @@ export class QueueExecutor {
         case "retry-baseline":
           await this.captureBaseline();
           this.restoreRevisionTests();
-          await script(item.sourceRoot, "orchestrate-task.sh", [item.taskId], this.run.id);
+          await this.runStageScript(item.sourceRoot, "orchestrate-task.sh", [item.taskId]);
           if (this.state() === "READY_TO_COMMIT" && this.item().request?.kind !== "abort") await this.integrate();
           break;
         case "integrate": await this.integrate(); break;
@@ -592,7 +635,7 @@ export class QueueExecutor {
           }
           if (this.run.kind === "resume" && Number(item.contract.schemaVersion) >= 5) {
             await this.captureBaseline();
-            await script(item.sourceRoot, "orchestrate-task.sh", [item.taskId], this.run.id);
+            await this.runStageScript(item.sourceRoot, "orchestrate-task.sh", [item.taskId]);
             if (this.state() === "READY_TO_COMMIT" && this.item().request?.kind !== "abort") await this.integrate();
             break;
           }
@@ -601,7 +644,7 @@ export class QueueExecutor {
           // request() verifies and persists the approval before reservation.
           // Reviewer recovery's shell protocol takes only the task ID.
           const args = this.run.kind === "resume-review" ? [item.taskId] : [item.taskId, item.request?.approval ?? ""];
-          await script(item.sourceRoot, scriptName, args, this.run.id);
+          await this.runStageScript(item.sourceRoot, scriptName, args);
           if (this.state() === "READY_TO_COMMIT" && this.item().request?.kind !== "abort") await this.integrate();
           break;
         }

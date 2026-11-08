@@ -39,6 +39,15 @@ question requirements below remain in force.
    mode defaults to `incremental` with caches retained. Ask a fresh single-choice `question`
    titled `方案确认`, with `批准方案，生成计划和任务合同。` and `调整方案。`.
    Initial request text and direct chat approval phrases are never approval.
+   For V10, display the criterion evidence mapping and all material task-graph
+   differences. Resolve `requiresRevision` before proposal approval; an
+   unavailable graph is not authorization. Use doctor profile levels to show
+   readiness and unknown inputs without claiming that tests have run.
+   Pass the criterion test source, exact filter and affected paths as doctor's
+   `verificationRequest`, together with the fixed `planningHead`; display
+   `verificationSelection` decisions and gaps. If the committed policy is
+   missing, display the authority-free `verificationPolicySuggestion` and
+   apply it only through the reviewed policy transaction before sealing.
 3. After the approval option is selected, compose a plan and a valid contract.
    Call `android_orchestrator_intake` action `draft`, with `draftJson` containing
    `{contract, plan, planningHead, targetBranch, workspaceStrategy, commitPolicy,
@@ -188,7 +197,8 @@ cache deletion, all-task reruns or wider validation.
 GREEN runs target tests, and independent Review can reuse its sealed verification
 at the same HEAD and inputs. Final integration runs actual target tests again on
 the fixed candidate commit, plus only the approved regression/build/lint/device
-tasks. Do not perform assemble at every phase. Repeated final checks reuse valid
+tasks. A V10 compile acceptance obligation also runs its approved assemble task
+in independent Review. Do not perform assemble at every phase. Repeated final checks reuse valid
 checkpoints for that exact candidate. Changes invalidate relevant evidence;
 never claim a cached Test result is a fresh execution or reuse across commits.
 

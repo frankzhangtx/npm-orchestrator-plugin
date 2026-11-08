@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
-import { detectAndroidProject, runDoctor } from "../dist/index.js";
+import { detectAndroidProject, inspectRequiredCommands, runCommand, runDoctor } from "../dist/index.js";
 
 function writeFixtureFile(root, relativePath, contents, mode) {
   const path = join(root, relativePath);
@@ -178,6 +178,7 @@ test("doctor combines OpenCode and Android project checks", () => {
   try {
     const report = runDoctor({
       targetDirectory: root,
+      profileLevel: "static",
       runCommand: () => ({
         status: 0,
         stdout: "1.14.22",
@@ -187,6 +188,9 @@ test("doctor combines OpenCode and Android project checks", () => {
     });
 
     assert.equal(report.ok, true);
+    assert.equal(report.projectProfile.requestedLevel, "static");
+    assert.equal(report.projectProfile.installation.health, "notInstalled");
+    assert.equal(report.projectProfile.execution.taskActionsExecuted, false);
     assert.deepEqual(
       report.checks.map(({ id, status }) => ({ id, status })),
       [
@@ -199,4 +203,18 @@ test("doctor combines OpenCode and Android project checks", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("doctor prerequisites use the selected service environment", () => {
+  const marker = runCommand(process.execPath, ["-e", "process.stdout.write(process.env.ORCHESTRATOR_DOCTOR_MARKER || 'missing')"],
+    { ORCHESTRATOR_DOCTOR_MARKER: "selected" });
+  assert.equal(marker.status, 0);
+  assert.equal(marker.stdout, "selected");
+  const seen = [];
+  inspectRequiredCommands({ environment: { ORCHESTRATOR_DOCTOR_MARKER: "selected" },
+    runCommand: (_executable, _args, environment) => {
+      seen.push(environment?.ORCHESTRATOR_DOCTOR_MARKER);
+      return { status: 0, stdout: "available", stderr: "", error: null };
+    } });
+  assert.deepEqual(seen, Array(5).fill("selected"));
 });

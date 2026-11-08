@@ -1,6 +1,8 @@
 "use strict";
-const inventoryVersion = version => [4, 5, 6, 7, 8, 9].includes(version);
-const continuityVersion = version => [8, 9].includes(version);
+const inventoryVersion = version => [4, 5, 6, 7, 8, 9, 10].includes(version);
+const continuityVersion = version => [8, 9, 10].includes(version);
+const buildPolicyVersion = version => [9, 10].includes(version);
+const adaptationVersion = version => version === 10;
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 function configuredBuildMode(config) {
   const enabled = config.buildTaskAllowlistEnabled ?? false;
@@ -9,7 +11,7 @@ function configuredBuildMode(config) {
 }
 // Execution must never consult mutable configuration to change sealed authority.
 function buildMode(contract) {
-  if (contract.schemaVersion !== 9) {
+  if (!buildPolicyVersion(contract.schemaVersion)) {
     assert(contract.buildPolicy === undefined, "Build policy requires a new V9 approval");
     return "legacyStrict";
   }
@@ -29,4 +31,4 @@ function buildMode(contract) {
     /^[a-f0-9]{64}$/.test(rule.sha256)), "Allowlist requires exact stage closure snapshots");
   return "allowlist";
 }
-module.exports = { inventoryVersion, continuityVersion, configuredBuildMode, buildMode };
+module.exports = { inventoryVersion, continuityVersion, buildPolicyVersion, adaptationVersion, configuredBuildMode, buildMode };

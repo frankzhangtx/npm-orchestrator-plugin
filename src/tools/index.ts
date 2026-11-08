@@ -1,4 +1,6 @@
 import { Buffer } from "node:buffer";
+import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import {
@@ -15,6 +17,9 @@ import {
   type DoctorOptions,
   type DoctorReport,
 } from "../doctor/index.js";
+import { selectTaskVerification, suggestProjectVerificationPolicy, type ProjectVerificationPolicy,
+  type VerificationSelectionRequest } from "../adaptation/policy.js";
+import { assertProjectProfilePlanningHead } from "../adaptation/fingerprint.js";
 
 export const ORCHESTRATOR_STATUS_TOOL_NAME =
   "android_orchestrator_status";
@@ -303,9 +308,29 @@ export function createReadOnlyTools(
     }),
     [ORCHESTRATOR_DOCTOR_TOOL_NAME]: tool({
       description:
-        "Run read-only OpenCode, Android, dependency, SDK, and installed-resource diagnostics for the current project.",
-      args: {},
-      async execute(_args, context) {
+        "Run read-only OpenCode, Android, dependency, SDK, and installed-resource diagnostics. Select static, configuration, or graph profile evidence when planning verification; graph entries must be exact observed task paths.",
+      args: {
+        profileLevel: tool.schema.enum(["static", "configuration", "graph"]).optional(),
+        buildEntries: tool.schema.array(tool.schema.string().regex(/^:(?:[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*)$/)).max(32).optional(),
+        planningHead: tool.schema.string().regex(/^[a-f0-9]{40,64}$/).optional(),
+        verificationRequest: tool.schema.object({
+          version: tool.schema.literal(1),
+          taskKind: tool.schema.enum(["behavior-change", "preservation"]),
+          criteria: tool.schema.array(tool.schema.object({
+            id: tool.schema.string(), testSourcePath: tool.schema.string(), filter: tool.schema.string(),
+          })).min(1).max(128),
+          affectedPaths: tool.schema.array(tool.schema.string()).max(1024),
+          includeAssemble: tool.schema.boolean().optional(),
+          includeLint: tool.schema.boolean(),
+          variants: tool.schema.enum(["all", "debug"]),
+          environmentKeys: tool.schema.array(tool.schema.string()).max(128),
+        }).optional(),
+      },
+      async execute(args, context) {
+        if (args.buildEntries !== undefined && args.profileLevel !== "graph")
+          throw new Error("Exact build entries require graph-level profile evidence");
+        if (args.verificationRequest !== undefined && args.profileLevel === "static")
+          throw new Error("Verification selection requires configuration-level profile evidence");
         const targetDirectory = assertContextIsBounded(
           context,
           projectWorktree,
@@ -321,9 +346,52 @@ export function createReadOnlyTools(
           checkDependencies: true,
           checkInstallation: true,
           targetDirectory,
+          ...(args.profileLevel === undefined ? {} : { profileLevel: args.profileLevel }),
+          ...(args.buildEntries === undefined ? {} : { buildEntries: args.buildEntries }),
+          ...(args.verificationRequest === undefined || args.profileLevel !== undefined ? {} : { profileLevel: "configuration" }),
         });
+        let verificationSelection;
+        let verificationPolicySuggestion;
+        if (args.verificationRequest !== undefined) {
+          const blocked = (gap: string) => ({version: 1 as const, status: "blocked" as const,
+            demand: null, proposal: null, decisions: [], gaps: [gap]});
+          const profile = report.projectProfile;
+          const projectRoot = profile?.project.gitRoot;
+          if (args.planningHead === undefined) {
+            verificationSelection = blocked("PLANNING_HEAD_REQUIRED");
+          } else if (!profile || !projectRoot || !isInside(realpathSync(projectWorktree), realpathSync(projectRoot))) {
+            verificationSelection = blocked("PROJECT_PROFILE_UNAVAILABLE");
+          } else {
+            try {
+              assertProjectProfilePlanningHead(profile, args.planningHead);
+              const committed = spawnSync("git", ["-C", projectRoot, "show",
+                `${args.planningHead}:automation/project-verification-policy.json`],
+              {encoding:"utf8",timeout:10_000,maxBuffer:256*1024});
+              if (committed.status !== 0 && !committed.error) {
+                const inventory = spawnSync("git", ["-C", projectRoot, "ls-tree", "--name-only",
+                  args.planningHead, "--", "automation/project-verification-policy.json"],
+                {encoding:"utf8",timeout:10_000,maxBuffer:1024});
+                if (inventory.status === 0 && !inventory.error && inventory.stdout.trim() === "") {
+                  verificationPolicySuggestion = suggestProjectVerificationPolicy(profile,
+                    args.verificationRequest as VerificationSelectionRequest);
+                  verificationSelection = blocked("PROJECT_VERIFICATION_POLICY_REVIEW_REQUIRED");
+                } else throw new Error("Committed project policy is unreadable");
+              } else if (committed.status !== 0 || committed.error || Buffer.byteLength(committed.stdout ?? "") > 256 * 1024)
+                throw new Error("Committed project policy is unavailable");
+              else {
+                const policy = JSON.parse(committed.stdout) as ProjectVerificationPolicy;
+                verificationSelection = selectTaskVerification(profile, policy,
+                  args.verificationRequest as VerificationSelectionRequest, args.planningHead);
+              }
+            } catch {
+              verificationSelection = blocked("PROJECT_PROFILE_OR_POLICY_DIFFERS_FROM_PLANNING_HEAD");
+            }
+          }
+        }
         return {
-          output: `${JSON.stringify(report, null, 2)}\n`,
+          output: `${JSON.stringify({...report,
+            ...(verificationSelection === undefined ? {} : {verificationSelection}),
+            ...(verificationPolicySuggestion === undefined ? {} : {verificationPolicySuggestion})}, null, 2)}\n`,
           metadata: {
             readOnly: true,
             ok: report.ok,

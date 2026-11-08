@@ -5,6 +5,18 @@ This guide covers migration to
 prove the migration in a disposable clone before changing a long-lived
 repository.
 
+## Manual V3 project files in the current candidate
+
+Use `init . --preview-conflicts` in a disposable Git copy. Review every path,
+old and desired SHA-256, size, and mode in its `conflicts` array. Save that
+array as JSON and pass it to `init . --accept-conflicts-file FILE.json`.
+Installation refuses a changed or incomplete list, backs up replaced files in
+its manifest, and keeps historical task contracts outside the managed list.
+`uninstall .` restores original managed files; it preserves human-owned
+allowlist and commit-prefix files and the installation recovery history.
+
+Existing approved contracts do not become new approvals during migration.
+
 ## Bounded verification in 1.5.0
 
 With discovered project capabilities, new drafts use scope version 3 (`bounded`).

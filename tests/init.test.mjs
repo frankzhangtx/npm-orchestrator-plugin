@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
@@ -28,8 +29,10 @@ import {
   ProjectInitializationError,
   detectAndroidProject,
   planProjectInitialization,
+  previewProjectInitializationConflicts,
   readInstallationManifest,
   runProjectInitialization,
+  runProjectUninstall,
   verifyInstallationIntegrity,
 } from "../dist/index.js";
 
@@ -195,7 +198,7 @@ test("plans and installs all managed resources in a Kotlin DSL project", () => {
       initOptions(runner, "init-kotlin-plan-001"),
     );
     assert.equal(plan.targetDirectory, root);
-    assert.equal(plan.installation.files.length, 67);
+    assert.equal(plan.installation.files.length, 72);
     assert.equal(
       existsSync(join(root, WORKTREE_ALLOWLIST_RELATIVE_PATH)),
       false,
@@ -221,8 +224,8 @@ test("plans and installs all managed resources in a Kotlin DSL project", () => {
     assert.equal(result.targetDirectory, root);
     assert.equal(result.moduleScope, "all");
     assert.equal(result.primaryModule, ":mobile");
-    assert.equal(result.managedFileCount, 67);
-    assert.equal(result.writtenFileCount, 67);
+    assert.equal(result.managedFileCount, 72);
+    assert.equal(result.writtenFileCount, 72);
     assert.equal(result.reusedFileCount, 0);
     assert.equal(result.worktreeAllowlistStatus, "created");
     assert.equal(result.commitMessagePrefixStatus, "created-unconfigured");
@@ -317,6 +320,45 @@ test("plans and installs all managed resources in a Kotlin DSL project", () => {
     assert.equal(readInstallationManifest(root).installation.state, "installed");
     assert.equal(verifyInstallationIntegrity(root).ok, true);
     assert.equal(calls.length, 10);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("manual V3 conflicts require exact preview and preserve originals through uninstall", () => {
+  const root = createKotlinFixture();
+  try {
+    const manualCommand = "manual command\n";
+    const manualConfig = '{"schemaVersion":3,"tasksDirectory":"automation/tasks"}\n';
+    const historicalTask = '{"id":"TASK-OLD","status":"completed"}\n';
+    writeFixtureFile(root, ".opencode/commands/change.md", manualCommand);
+    writeFixtureFile(root, "automation/config.json", manualConfig);
+    writeFixtureFile(root, "automation/tasks/TASK-OLD.json", historicalTask);
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["add", "."], { cwd: root });
+    execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Manual V3 baseline"], { cwd: root });
+    const options = initOptions(successfulRunner(), "init-migration-001");
+    const preview = previewProjectInitializationConflicts(root, options);
+    assert.deepEqual(preview.conflicts.map((conflict) => conflict.path), [
+      ".opencode/commands/change.md", "automation/config.json",
+    ]);
+    assert.throws(
+      () => runProjectInitialization(root, options),
+      (error) => error instanceof InstallationManifestError && error.code === "FILE_CONFLICT",
+    );
+    const installed = runProjectInitialization(root, {
+      ...options,
+      acceptedConflicts: preview.conflicts,
+    });
+    assert.equal(installed.status, "installed");
+    assert.equal(readFileSync(join(root, "automation/tasks/TASK-OLD.json"), "utf8"), historicalTask);
+    assert.equal(readFileSync(join(installed.backupDirectory, ".opencode/commands/change.md"), "utf8"), manualCommand);
+    assert.equal(readFileSync(join(installed.backupDirectory, "automation/config.json"), "utf8"), manualConfig);
+    const uninstalled = runProjectUninstall(root);
+    assert.equal(uninstalled.status, "uninstalled");
+    assert.equal(readFileSync(join(root, ".opencode/commands/change.md"), "utf8"), manualCommand);
+    assert.equal(readFileSync(join(root, "automation/config.json"), "utf8"), manualConfig);
+    assert.equal(readFileSync(join(root, "automation/tasks/TASK-OLD.json"), "utf8"), historicalTask);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -488,7 +530,7 @@ test("repeated init is byte-idempotent for an unchanged installation", () => {
     assert.equal(first.status, "installed");
     assert.equal(repeated.status, "already-installed");
     assert.equal(repeated.writtenFileCount, 0);
-    assert.equal(repeated.reusedFileCount, 67);
+    assert.equal(repeated.reusedFileCount, 72);
     assert.equal(repeated.worktreeAllowlistStatus, "existing");
     assert.equal(repeated.commitMessagePrefixStatus, "existing-configured");
     assert.equal(

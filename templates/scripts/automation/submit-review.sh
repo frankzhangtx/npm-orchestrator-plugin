@@ -17,6 +17,7 @@ fi
 
 automation_validate_task_id "$task_id"
 automation_require_queue_execution "$task_id"
+automation_recheck_project_profile "$task_id"
 [[ "$decision" == "APPROVED" || "$decision" == "CHANGES_REQUESTED" ]] || automation_die "invalid review decision: $decision"
 [[ ${#summary} -ge 20 ]] || automation_die "review summary must contain at least 20 characters"
 [[ "$(automation_read_state "$task_id")" == "REVIEWING" ]] || automation_die "$task_id is not REVIEWING"

@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import {verifyRevisionSnapshot, revisionBudget} from "./revisions.js";
 import { runQueuedModel } from "./model-run.js";
+import { readStoredProjectProfile } from "../adaptation/profile-store.js";
+import { profileFactsSha256 } from "../adaptation/policy.js";
+import { recheckProjectProfileInputs } from "../adaptation/fingerprint.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +49,31 @@ export async function queueCli(args: string[]): Promise<unknown> {
   }
   const [directory = process.cwd(), ...values] = rest;
   const queue = new TaskQueue(directory);
+  if (action === "_profile-recheck") {
+    invariant(values.length === 0, "Invalid profile recheck invocation");
+    const document = queue.storage.read(), active = document.active;
+    invariant(active?.id === process.env.AUTOMATION_QUEUE_RUN_ID && active?.worker && isAlive(active.worker) &&
+      active.supervision?.state === "RUNNING" && active.supervision.token === process.env.AUTOMATION_WORKER_TOKEN,
+    "Profile recheck requires the supervised Worker");
+    const item = document.items.find(candidate => candidate.key === active.key)!;
+    if (Number(item.contract.schemaVersion) < 10) return {status: "legacy"};
+    const stored = readStoredProjectProfile(item.sourceRoot);
+    invariant(stored, "Approved project profile is missing; refresh the proposal");
+    const approved = item.contract.adaptation as {profileSha256: string; inputFingerprint: string};
+    invariant(profileFactsSha256(stored.profile) === approved.profileSha256 &&
+      stored.profile.inputsSha256 === approved.inputFingerprint,
+    "Stored project profile differs from the approved adaptation; refresh the proposal");
+    const original = JSON.parse(process.env.AUTOMATION_APPROVED_PROFILE_ENV_JSON ?? "{}") as Record<string, string | null>;
+    invariant(Object.keys(original).sort().join(",") === "ANDROID_HOME,ANDROID_SDK_ROOT,GIT_CONFIG_COUNT,GIT_CONFIG_KEY_0,GIT_CONFIG_VALUE_0,GRADLE_OPTS" &&
+      Object.values(original).every(value => value === null || typeof value === "string"),
+    "Approved worker environment snapshot is missing");
+    const environment = {...process.env};
+    for (const [key, value] of Object.entries(original)) {
+      if (value === null) delete environment[key]; else environment[key] = value;
+    }
+    recheckProjectProfileInputs(stored.profile, environment);
+    return {status: "current", profileSha256: approved.profileSha256};
+  }
   if (action === "_model-run") {
     invariant(values.length === 4, "Invalid model bridge invocation");
     return runQueuedModel(queue, values[0]!, values[1]!, Number(values[2]), Number(values[3]));

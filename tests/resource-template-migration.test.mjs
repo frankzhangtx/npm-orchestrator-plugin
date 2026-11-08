@@ -8,26 +8,31 @@ import { fileURLToPath } from "node:url";
 const templatesRoot = fileURLToPath(new URL("../templates/", import.meta.url));
 
 const expectedBaselineHashes = new Map([
-  ["automation/verification/build-analysis-process.cjs", "07ab04e97b8fc193d596a03561a237caea72ba6718d18376209c794838e5f58f"],
-  ["automation/verification/build-graph.init.gradle", "86db188ab7bb5f5e6cf33a7cbf27d661fc79bd6384b483770869d69a491fe283"],
-  ["automation/verification/build-policy.cjs", "b1f0c7109ee784040cb914d7887c3a32be36b37fc4273d2cbea47d0d22e2c3ad"],
-  ["automation/verification/contract-protocol.cjs", "2b421f96352f805a304d8213fae5fa6221a95d282ec01ed2a8831b9536d14f62"],
-  ["automation/verification/framework-preflight.cjs", "31a252bd1365471e1737500bbec70c71c33d669954243b53c7ba71a5ff0f449f"],
+  ["automation/verification/build-analysis-process.cjs", "8c42989da0204f0811eed9cc555dd2a6f89cf9f56f16cbcf29d9fda02bdddd16"],
+  ["automation/verification/build-graph.init.gradle", "b0ee12c3518c9d4e8b9471b28392958ebb88ff5b1c4ef55da45cb26a07313f56"],
+  ["automation/verification/build-policy.cjs", "f8711b0722d91f39f0867a1234e0e8d7145a920abd2eb25331fed4744152f98d"],
+  ["automation/verification/contract-protocol.cjs", "847e371cb00a2800b839a20188db72b513ced89e311e864e8e4fa598894718f5"],
+  ["automation/verification/framework-preflight.cjs", "188e4090c174360b23bf81eb2b76f6d2e7c3680ff96a005e6ba444f1d1d5282f"],
   ["automation/verification/baseline-snapshot.cjs", "c0b28af3aedef1356b632207cdd36dd851d41a86e874abf9f6a1b2922dedb80d"],
-  ["automation/verification/bounded-scope.cjs", "fb92ce17564d065e4c128290074efc2d5248ac7874a7de90158cd271aefdeb60"],
-  ["automation/verification/bounded-execution.cjs", "d59f8e611f00108d0202e3defd4bb65ab29c27b7b1dd04e8735f73bccd8c9e75"],
-  ["automation/verification/bounded.init.gradle", "2f9f49c4f4a0b7bb7e64503f81ec9bd4de98b56ddeca0bd0bf0668bd3659d683"],
+  ["automation/verification/bounded-scope.cjs", "1e6dd3b94add42b8670ff5f8bcebfd2c0631e1e0149f92ecf7dcfa77dd3f4252"],
+  ["automation/verification/bounded-execution.cjs", "87ff9bc60dc86f13381bc9c0122bf4f845924d32b9771c6ca867fcb1274ff14c"],
+  ["automation/verification/bounded.init.gradle", "eafe1ed122e8c7437858d5245e20b205b1f9d4fb069637d5688a627257c6c799"],
   ["automation/verification/verification-reuse.cjs", "07d3bfd24b80ac69c942930d827f3068a1711bfa11a78d4d0860272c433efe4b"],
   ["automation/verification/selected-tests.cjs", "0ba7be4ce331394b0f6e467049f117d1a4333e02bc41b109553b038597225af6"],
   ["automation/verification/test-selection.cjs", "a44d49770d4f4d9249b39a6ac19aa3b00857e0bd3361549803eee85ab082b305"],
   ["automation/verification/status.cjs", "3eb1ea2a4bbc50be4e6fa5dad1ef8d94ed73a952e04bae4f52b7133d41007ec1"],
   ["automation/verification/worktree.cjs", "2ad71c57580ca2fd97f0abdcc87e80f3081fefbd293f3379fabc699587b3ed8c"],
-  ["automation/verification/runtime.init.gradle", "3d3645fdc4197ba5f1c7d04f0d475cca8242a258759f01a24dfd6c0757b1e4f8"],
-  ["automation/verification/project.cjs", "1ee00434529e1709aab11a2a48c846108066718e1a523e99e65d883698ea2061"],
-  ["automation/verification/recovery.cjs", "b671e2f59d7f80f469c91ece6d73e3783c824d68bdaab97318a304cbe5989e4e"],
-  ["automation/verification/contract.cjs", "eb9ffca9803e1b584f536492b15729f5a75a86f7cc1dc8ab8722fd61e9d7f7ce"],
-  ["automation/verification/inventory.cjs", "5e81b581b2d6ff5da77f1ece1c9b666a37b272aa251843373cfe1582d7b965cc"],
-  ["automation/verification/collect.init.gradle", "9c3d9095876c26f65537fdae4a6cf52d9226f28b9a4c61cb2b91ada65e70a743"],
+  ["automation/verification/runtime.init.gradle", "7dcd2f69eed49245c1be1c5b1dd52295154fdfdfc5e05cd556ff3b437615d394"],
+  ["automation/verification/project.cjs", "53dbd8f189fb51be2a848451489015048ddea75186459e636317286d3ef0cf2c"],
+  ["automation/verification/recovery.cjs", "f2633fadf3176be6badb56b818f790e5816d4dd5be57081592b08711eccf781e"],
+  ["automation/verification/contract.cjs", "0c943c5ba1c8d539d1cb0f9b66bbeafb238471c2377f2cbcfe051b77bcecda1d"],
+  ["automation/verification/criteria-evidence.cjs", "4a262ca1c4c729d41d169c3e82414bc0abec907c4febf135a03741fd39d4aacb"],
+  ["automation/verification/adaptation-contract.cjs", "2d046be5d4349b0fce8901500f7a55fc853b40b70e7c2e12d961a682356ac010"],
+  ["automation/verification/device-instrumentation.cjs", "3a24e62ba78fcc1c83e77b0adc878750e151b1ceb0e1c291287a833941f992d8"],
+  ["automation/verification/device-lease.cjs", "2301b236c284f6a63f58029b2e2e281a1a8fe62d64deb8fc78e9b4e60713c937"],
+  ["automation/verification/device-execution.cjs", "06779d4925362b75bee1457b464b9116a108032093928c796f15d59fd8d8b8c0"],
+  ["automation/verification/inventory.cjs", "0df38ebbe0a1f89981a329e176394ed79bec7cf6427c66cc4278dc8ab0a5136e"],
+  ["automation/verification/collect.init.gradle", "7c2cc3c796a26119f73b7925bf589bf29919619d5a87418dd5bde6ee89ca93e3"],
   [
     "automation/config.json",
     "35f3c4ab3d9e9cc4f37d20d4eed07c4761e8b073b5afad5962fccbf12801aaed",
@@ -38,7 +43,7 @@ const expectedBaselineHashes = new Map([
   ],
   [
     "automation/task-contract.schema.json",
-    "6184880318454914d66aab01eb1b634295bb120fae910a09befebc3d21b379fb",
+    "29efff5337c3f55c902c657b718c631d8252c2ca6dadb9d5e1096afaadf05f86",
   ],
   [
     "automation/tasks/TASK-TEMPLATE.json.example",
@@ -91,7 +96,7 @@ test("ships the complete non-historical infrastructure template inventory", () =
   assert.deepEqual(actualPaths, expectedPaths);
 });
 
-test("locks the portable V9 infrastructure resources and file modes", () => {
+test("locks the portable infrastructure resources and file modes", () => {
   for (const [relativePath, expectedHash] of expectedBaselineHashes) {
     const absolutePath = join(templatesRoot, relativePath);
     assert.equal(sha256(relativePath), expectedHash, relativePath);
@@ -211,7 +216,7 @@ test("keeps the render sources project-independent and Scheduler-free", () => {
   );
   assert.equal(
     contractSchema.$id,
-    "urn:frankzhang2026:opencode-android-orchestrator:task-contract:v9",
+    "urn:frankzhang2026:opencode-android-orchestrator:task-contract:v10",
   );
   assert.deepEqual(contractExample.allowedPaths, [
     "**/src/main/**",

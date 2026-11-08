@@ -15,7 +15,7 @@ const expectedHashes = new Map([
   ],
   [
     ".opencode/agents/scheduled-planner.md",
-    "58b82a1979d08e95156a3c246a0b2d2ab8878d767520a2d72357024a90c888f4",
+    "5b52ab80af83d9ca1797225ca075465c06951163d65ff680a00e5d186e1a3649",
   ],
   [
     ".opencode/agents/scheduled-reviewer.md",
@@ -31,7 +31,7 @@ const expectedHashes = new Map([
   ],
   [
     ".opencode/commands/change.md",
-    "94606005b70344ddf33140bef5dd4285971c065a81bff9966c532da02f989667",
+    "fde4280087b35d9aaa381b460d2dc135e5c989fabe7226ff771cc92304984e28",
   ],
   [
     ".opencode/commands/resume-review.md",
@@ -47,7 +47,7 @@ const expectedHashes = new Map([
   ],
   [
     ".opencode/skills/scheduled-quality-orchestrator/SKILL.md",
-    "f4cd3c46b75fd9b7e04b0da6b4421801a580e9103ef51cc7490866765a8e7a30",
+    "ddc036fea2ed259f2beb4c8e33eb73dd0ed29b5b82b5a051814a2a5edb56a4a7",
   ],
   [
     ".opencode/skills/scheduled-quality-reviewer/SKILL.md",
@@ -119,12 +119,12 @@ test("grants every scheduled agent only the two read-only orchestrator tools", (
     assert.match(contents, /  android_orchestrator_status: allow\n/, agent);
     assert.match(contents, /  android_orchestrator_doctor: allow\n/, agent);
     assert.equal(
-      (contents.match(/android_orchestrator_status/g) ?? []).length,
+      (contents.match(/^  android_orchestrator_status: allow$/gm) ?? []).length,
       1,
       agent,
     );
     assert.equal(
-      (contents.match(/android_orchestrator_doctor/g) ?? []).length,
+      (contents.match(/^  android_orchestrator_doctor: allow$/gm) ?? []).length,
       1,
       agent,
     );

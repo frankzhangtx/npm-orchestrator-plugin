@@ -31,18 +31,53 @@ function safePath(root, value, pattern = false) {
 const under = (parent, child) => parent === "." || child === parent || child.startsWith(`${parent}/`);
 const base = (p) => p.endsWith("/**") ? p.slice(0, -3) : p;
 const overlap = (a, b) => a === b || (a.endsWith("/**") && under(base(a), base(b))) || (b.endsWith("/**") && under(base(b), base(a)));
+function qualifyBuildPath(buildId, localPath) {
+    if (!modulePath(buildId) || !modulePath(localPath)) fail("invalid build or local Gradle identity");
+    return buildId === ":" ? localPath : buildId + (localPath === ":" ? "" : localPath);
+}
+exports.qualifyBuildPath = qualifyBuildPath;
 /** Validate persisted portable snapshots independently of Gradle output parsing. */
 function validateProjectCapabilities(value, root) {
-    keys(value, ["version", "buildRoot", "modules"]);
-    if (value.version !== 1 || !Array.isArray(value.modules) || !value.modules.length)
+    const composite = value?.version === 2;
+    keys(value, composite ? ["version", "buildRoot", "builds", "modules"] : ["version", "buildRoot", "modules"]);
+    if (![1, 2].includes(value.version) || !Array.isArray(value.modules) || !value.modules.length)
         fail("unsupported or empty model");
     const buildRoot = safePath(root, value.buildRoot);
+    const builds = new Map();
+    if (composite) {
+        if (!Array.isArray(value.builds) || !value.builds.length || value.builds.length > 128) fail("invalid build identities");
+        const roots = new Set();
+        for (const build of value.builds) {
+            keys(build, ["id", "root", "kind", "includes"]);
+            if (!modulePath(build.id) || builds.has(build.id) || !["main", "plugin", "business"].includes(build.kind)) fail("duplicate or invalid build identity");
+            safePath(root, build.root);
+            if (roots.has(build.root)) fail("duplicate build root");
+            if (!Array.isArray(build.includes) || !build.includes.every(modulePath) || new Set(build.includes).size !== build.includes.length || build.includes.includes(build.id)) fail("invalid included build relation");
+            if ((build.id === ":") !== (build.kind === "main") || build.id === ":" && build.root !== buildRoot) fail("wrong main build identity");
+            roots.add(build.root); builds.set(build.id, build);
+        }
+        if (!builds.has(":")) fail("main build identity is missing");
+        const visiting = new Set(), reached = new Set();
+        const visit = id => {
+            if (!builds.has(id)) fail("unresolved included build identity");
+            if (visiting.has(id)) fail("cyclic included build identities");
+            if (reached.has(id)) return;
+            visiting.add(id);
+            for (const child of builds.get(id).includes) visit(child);
+            visiting.delete(id); reached.add(id);
+        };
+        visit(":");
+        if (reached.size !== builds.size) fail("unreachable included build identity");
+    }
     const modules = value.modules;
     const ids = new Set();
     for (const raw of modules) {
-        keys(raw, ["gradlePath", "directory", "buildFile", "type", "namespace", "applicationId", "dependencies", "sources", "tasks"]);
+        keys(raw, ["gradlePath", "directory", "buildFile", "type", "namespace", "applicationId", "dependencies", "sources", "tasks", ...(composite ? ["buildId", "localGradlePath"] : [])]);
         if (!modulePath(raw.gradlePath) || ids.has(raw.gradlePath))
             fail("duplicate or invalid module identity");
+        const owner = composite ? builds.get(raw.buildId) : null;
+        if (composite && (!owner || owner.kind === "plugin" || !modulePath(raw.localGradlePath) || qualifyBuildPath(raw.buildId, raw.localGradlePath) !== raw.gradlePath))
+            fail("module does not belong to its declared build identity");
         ids.add(raw.gradlePath);
         if (!types.includes(raw.type))
             fail("unsupported module type");
@@ -50,8 +85,12 @@ function validateProjectCapabilities(value, root) {
             if (raw[name] !== null && (typeof raw[name] !== "string" || !raw[name]))
                 fail("invalid module identifier");
         const directory = safePath(root, raw.directory), buildFile = safePath(root, raw.buildFile);
-        if (!under(buildRoot, directory) || !under(buildRoot, buildFile))
+        if ((!composite && (!under(buildRoot, directory) || !under(buildRoot, buildFile))) ||
+            (composite && (!under(owner.root, directory) || !under(owner.root, buildFile))))
             fail("module outside selected build");
+        if (composite && [...builds.values()].some(b => b.id !== raw.buildId &&
+            under(owner.root, b.root) && (under(b.root, directory) || under(b.root, buildFile))))
+            fail("module overlaps another included build");
         if (!Array.isArray(raw.dependencies) || !raw.dependencies.every(modulePath) || new Set(raw.dependencies).size !== raw.dependencies.length)
             fail("invalid dependencies");
         if (!Array.isArray(raw.sources) || !Array.isArray(raw.tasks))
@@ -66,16 +105,24 @@ function validateProjectCapabilities(value, root) {
                 fail("invalid source classification");
             for (const p of source.paths) {
                 const path = safePath(root, p, true);
-                if (!under(buildRoot, base(path)) || base(path) === buildRoot || /(^|\/)(build|automation|scripts)(\/|$)/.test(path))
+                if ((!composite && !under(buildRoot, base(path))) ||
+                    (composite && !under(owner.root, base(path))) ||
+                    base(path) === (owner?.root ?? buildRoot) || /(^|\/)(build|automation|scripts)(\/|$)/.test(path))
                     fail("generated or protected source root");
+                if (composite && [...builds.values()].some(b => b.id !== raw.buildId &&
+                    under(owner.root, b.root) && under(b.root, base(path)))) fail("source root overlaps another included build");
             }
         }
         const tasks = new Set();
         for (const task of raw.tasks) {
-            keys(task, ["path", "kind", "variant"]);
+            keys(task, ["path", "kind", "variant", ...(composite ? ["buildId", "localPath"] : [])]);
             const prefix = raw.gradlePath === ":" ? ":" : `${raw.gradlePath}:`;
             if (typeof task.path !== "string" || !task.path.startsWith(prefix) || !/^[A-Za-z][A-Za-z0-9_.-]*$/.test(task.path.slice(prefix.length)) || tasks.has(task.path))
                 fail("invalid task identity");
+            if (composite && (task.buildId !== raw.buildId || !modulePath(task.localPath) ||
+                qualifyBuildPath(raw.buildId, task.localPath) !== task.path ||
+                !task.localPath.startsWith(raw.localGradlePath === ":" ? ":" : `${raw.localGradlePath}:`)))
+                fail("task does not belong to its declared build and module identity");
             tasks.add(task.path);
             if (!["unit", "assemble", "lint", "device"].includes(task.kind) || (task.variant !== null && (typeof task.variant !== "string" || !/^[A-Za-z0-9]+$/.test(task.variant))))
                 fail("invalid task capability");
@@ -119,6 +166,11 @@ function buildProtectedPaths(buildRoot) {
         .map(p => prefix + p);
 }
 exports.buildProtectedPaths = buildProtectedPaths;
+function capabilityProtectedPaths(model) {
+    if (model.version !== 2) return model.buildRoot === "." ? [] : buildProtectedPaths(model.buildRoot);
+    return [...new Set(model.builds.flatMap(build => [...buildProtectedPaths(build.root), ...(build.kind === "plugin" ? [`${build.root}/**`] : [])]))];
+}
+exports.capabilityProtectedPaths = capabilityProtectedPaths;
 
 // The argument is always a repository/worktree root. Resolve the same portable
 // build selection inside that checkout; never retain an absolute source path.
@@ -137,7 +189,7 @@ function validateConfigurationModel(config, root) {
         fail("settings file differs from selected build");
     // Legacy root snapshots retain their original policy. Nested builds require
     // protection of their wrapper, settings, local environment and build logic.
-    if (model.buildRoot !== "." && buildProtectedPaths(model.buildRoot).some(p => !config.protectedPaths.includes(p)))
+    if (capabilityProtectedPaths(model).some(p => !config.protectedPaths.includes(p)))
         fail("selected build configuration is not protected");
     const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const paths = kind => [...new Set(model.modules.flatMap(m => m.sources.filter(s => s.kind === kind).flatMap(s => s.paths)))];
@@ -187,13 +239,33 @@ function sourceMatchesVariant(source, variant) {
     const wanted = words(name), actual = words(variant);
     return wanted.length > 0 && actual.some((_, i) => wanted.every((word, j) => actual[i + j] === word));
 }
+function explainEntryDecisions(model, plan, targetTests = []) {
+    const selected = new Set([
+        ...Object.values(plan.tasks).flat(),
+        ...targetTests.map(target => target.gradleTask),
+        ...(plan.testSelection?.targets ?? []).map(target => target.gradleTask),
+    ]);
+    const affected = new Set(plan.affectedModules);
+    return model.modules.flatMap(module => module.tasks.map(task => {
+        const selectedEntry = selected.has(task.path);
+        const reason = selectedEntry ? targetTests.some(target => target.gradleTask === task.path) ?
+            "approved-behavior-target" : plan.mode === "bounded" ? "explicit-approved-entry" : "affected-source-or-consumer" :
+            plan.mode === "bounded" ? "outside-explicit-approved-envelope" :
+            !affected.has(module.gradlePath) ? "module-outside-source-and-consumer-closure" :
+            task.variant !== null && !plan.selectedVariants[module.gradlePath]?.includes(task.variant) ?
+                "variant-outside-affected-scope" : "verification-kind-not-selected";
+        return { buildId: module.buildId ?? ":", module: module.gradlePath,
+            task: task.path, localTask: task.localPath ?? task.path, kind: task.kind, variant: task.variant,
+            decision: selectedEntry ? "selected" : "excluded", reason };
+    })).sort((a, b) => a.task.localeCompare(b.task));
+}
 function selectVerification(config, contract, root, changedPaths, baseline = false, comparisonHead = "HEAD") {
     const scope = contract.verification?.scope;
     validateVerificationScope(scope);
     validateConfigurationModel(config, root);
     if (!config.androidProject?.capabilities) fail("impact verification requires refreshed Gradle capability discovery");
     if (scope.version === 3) return require("./bounded-scope.cjs").selectBoundedVerification(config, contract, changedPaths, baseline,
-        { concreteBuilds, sourceMatchesVariant, overlap, base });
+        { concreteBuilds, sourceMatchesVariant, overlap, base, explainEntryDecisions });
     const model = config.androidProject.capabilities;
     const { matchesPath } = require("./contract.cjs");
     const selected = new Map(), production = new Set(), consumers = new Set(), reasons = [];
@@ -271,6 +343,7 @@ function selectVerification(config, contract, root, changedPaths, baseline = fal
         plan.testSelection = require('./test-selection.cjs').selectTests(config, contract, root, paths, plan, baseline, sourceMatchesVariant, comparisonHead);
         if (plan.testSelection.mode === 'selected') plan.tasks.fullUnitTestTasks = [];
     }
+    plan.entryDecisions = explainEntryDecisions(model, plan, contract.targetTests);
     return plan;
 }
 exports.validateVerificationScope = validateVerificationScope;
@@ -293,6 +366,17 @@ function parseBuildRuntime(output) {
         throw new Error("Gradle 6.7 requires an actual build JVM from Java 8 through 15");
     for (const item of value.tests) if (!modulePath(item.task) || typeof item.executable !== "string" || !isAbsolute(item.executable))
         throw new Error("Invalid test JVM record");
+    for (const item of value.plugins) if (!item || !modulePath(item.project) ||
+        typeof item.id !== "string" || typeof item.implementation !== "string" ||
+        !(item.artifactSha256 === null || typeof item.artifactSha256 === "string" && /^[a-f0-9]{64}$/.test(item.artifactSha256)) ||
+        !(item.artifactPath === undefined || item.artifactPath === null || typeof item.artifactPath === "string" && isAbsolute(item.artifactPath)))
+        throw new Error("Invalid plugin artifact record");
+    if (value.androidEnvironment !== undefined && (!Array.isArray(value.androidEnvironment) ||
+        value.androidEnvironment.some(item => !item || !modulePath(item.project) ||
+          ![item.sdkDirectory, item.ndkDirectory].every(path => path === null || typeof path === "string" && isAbsolute(path)) ||
+          ![item.ndkVersion, item.compileSdk, item.buildToolsVersion].every(version => version === undefined || version === null || typeof version === "string" && version.length <= 128) ||
+          item.nativeBuildRequired !== undefined && item.nativeBuildRequired !== null && typeof item.nativeBuildRequired !== "boolean")))
+        throw new Error("Invalid evaluated Android SDK/NDK record");
     return value;
 }
 function inspectBuildRuntime(root, runner) {

@@ -104,6 +104,15 @@ preserved-behavior, fixture, build, missing, skipped or undeclared failures.
 Run lifecycle commands from the project root or a directory below it. Use a
 clean branch and preserve an independent backup before the first installation,
 even though the installer maintains its own verified recovery data.
+For a manual V3 installation with conflicting files, run `init . --preview-conflicts`
+and review the returned `conflicts` array. Save that exact array to a JSON file,
+then run `init . --accept-conflicts-file <json-path>`. The installer checks each
+path, old and desired SHA-256, size and mode again before writing. Every replaced
+file is backed up in the installation manifest; uninstall restores its original
+bytes. Files outside the managed list, including historical task contracts,
+remain outside the installation transaction. A changed preview must be reviewed
+again; `--preview-conflicts` does not install or write project files, although
+Gradle configuration discovery may update local caches.
 `init` configures Gradle once with a temporary read-only init script and
 explicitly disables Configuration Cache for that invocation, so the project's
 normal Gradle configuration and dependency resolution must succeed. Normal
@@ -554,6 +563,8 @@ generated installation diff before starting the scheduled planner.
 ```sh
 opencode-android-orchestrator doctor /path/to/android-project
 opencode-android-orchestrator doctor /path/to/android-project --json
+opencode-android-orchestrator doctor /path/to/android-project --json --profile=configuration
+opencode-android-orchestrator doctor /path/to/android-project --json --profile=graph --entry=:app:testDebugUnitTest
 ```
 
 The command exits unsuccessfully when OpenCode is missing or incompatible,
@@ -566,7 +577,7 @@ without detectable `platforms` or `build-tools` is reported as a warning.
 Installation checks are deliberately read-only and cover:
 
 - manifest schema, installed state, fixed package version, `0600` mode, exact
-  52-file inventory, sources, strategies, and packaged-template hashes;
+  current managed-file inventory, sources, strategies, and packaged-template hashes;
 - each managed file's SHA-256, size, and mode, including all 29 executable
   automation scripts;
 - every original-file backup required for future recovery;
@@ -579,6 +590,113 @@ no failures (`warn` is allowed), `1` means at least one check failed, and `2`
 means the CLI arguments were invalid. Doctor reports drift but never repairs or
 rewrites the project.
 
+Projects with private configuration inputs can declare their references in
+`automation/project-inputs.json`:
+
+```json
+{"version":1,"files":["private/repository.properties"],"environmentKeys":["ORCHESTRATOR_PRIVATE_TOKEN"]}
+```
+
+File paths are relative to the Git root. The profile binds declared file bytes
+and environment values with a private project HMAC key; it reports references
+and digests, never values. Missing, unsafe, or malformed declarations make the
+input binding incomplete and block reuse of the profile for approval.
+Literal Gradle `files("...")` collections, dependency `fileTree(dir: '...',
+include: [...])` inputs, and `flatDir { dirs '...' }` repositories are bound by file content. A literal directory binds every
+regular file under its directory, including files outside its include pattern,
+so adding a file invalidates the profile. External paths use opaque keyed
+labels. Dynamic tree arguments, unsafe links, and trees beyond the bounded
+inventory make the profile incomplete; resolve or declare those inputs before
+approving a task. `mavenLocal()` is reported as an unbound local repository
+because its mutable contents are not inventoried; use a bounded repository
+before requesting approval.
+Literal `System.getenv("KEY")` and `providers.environmentVariable("KEY")`
+reads in Gradle scripts bind that key's current value, including keys normally
+excluded as orchestrator process metadata. Dynamic environment reads and JVM
+system-property reads leave the profile incomplete until their inputs are
+made explicit.
+When a queued worker starts, it resolves `sdk.dir` from the original build's
+regular `local.properties` before inherited SDK environment variables and sets
+both Android SDK environment keys to that directory. It checks an inherited
+`JAVA_HOME` for a JDK release file, checks declared environment keys and
+private files again, and checks an absolute local Gradle wrapper distribution
+URL against a regular source archive when configured. If a stored V10 profile
+is available, the worker also compares its sealed facts with the contract and
+checks its recorded Test JVM executable paths. It then passes only
+private file path references through `ORCHESTRATOR_PROJECT_INPUT_FILES_JSON`.
+No ignored project file is bulk-copied into the isolated worktree. Build logic
+that needs a declared private file must consume that controlled reference or
+an explicitly available environment key; a missing or unsafe input blocks the
+worker rather than substituting a different local file.
+For V10 tasks, the supervised worker checks the approved profile again before
+RED, GREEN, beginning Review, and submitting a Review decision. Changed inputs
+block the next stage while preserving sealed evidence and the original task
+deadline. Abort and cleanup remain available for a blocked task.
+
+Project verification policy changes use an explicit compare-and-swap CLI:
+
+```sh
+opencode-android-orchestrator project-policy preview /path/to/project candidate-policy.json
+opencode-android-orchestrator project-policy apply /path/to/project candidate-policy.json CURRENT_SHA_OR_absent CANDIDATE_SHA
+opencode-android-orchestrator project-policy rollback /path/to/project PREVIOUS_SHA_OR_absent CURRENT_SHA
+opencode-android-orchestrator project-policy auto-apply /path/to/project candidate-policy.json
+```
+
+Copy the exact digests from the JSON preview. Preview reports added tasks,
+environment keys, kinds and build-mode changes with `authority: "none"`. Apply
+preserves the previous file in Git-common runtime history and refuses a changed
+current policy or active/queued task. Rollback restores a preserved version or
+removes the first policy. Applying a policy never approves a task or silently
+changes an existing contract.
+To allow automatic application only when a candidate narrows the existing
+policy, add `automation/project-policy-automation.json` with exactly
+`{"version":1,"enabled":true}`. `auto-apply` refuses a missing first policy,
+added task or environment permissions, changed build mode, and active or queued
+work. It archives the previous policy and is idempotent. This setting is bound
+into the project input fingerprint; it grants no task execution authority.
+
+Diagnostic profile snapshots use a separate CLI:
+
+```sh
+opencode-android-orchestrator project-profile preview /path/to/project configuration
+opencode-android-orchestrator project-profile refresh /path/to/project configuration
+opencode-android-orchestrator project-profile show /path/to/project
+opencode-android-orchestrator project-profile rollback /path/to/project PREVIOUS_SHA_OR_absent CURRENT_SHA
+```
+
+`graph` may be followed by up to 32 exact task paths. Preview reprobes and
+returns JSON differences without saving the result. Refresh saves the profile
+atomically in the Git-common runtime directory when the queue is idle; equal
+facts are idempotent and prior snapshots are archived. `show` returns the
+stored snapshot and its file SHA-256. Rollback requires that current SHA-256
+and restores an archived snapshot or removes the first one. These snapshots
+are diagnostic evidence: their input binding must be checked again before
+planning or running a task, and they grant no execution authority.
+The profile's `cache` record distinguishes fresh configuration facts from a
+reused graph. A graph is reused only when the stored graph has the same exact
+task entries and a complete current input fingerprint, including a fresh
+configuration probe and the plugin artifact bytes. Changed or incomplete
+inputs force fresh graph analysis. Verification plans and execution results
+are not reused from this diagnostic cache; `graphReason` explains the choice.
+Planner verification selections have a separate 64-entry process-local cache
+keyed by fixed planning HEAD, profile facts and input fingerprint, reviewed
+policy, and task demand. The selection reports `cache.status`; a changed key
+recomputes the plan. Approved command execution always recomputes its sealed
+plan and checks current inputs, regardless of a Planner cache hit.
+
+## Extending project adapters
+
+`src/adaptation/registry.ts` declares each adapter's family, priority,
+required capabilities, input/output evidence formats, candidate predicate,
+and probe. Add a registration and a fixture for each supported toolchain;
+probe actual configured plugins and registered tasks rather than inferring
+support from version text alone. Keep environment failures distinct from
+unsupported APIs and return no execution authority from probes. The JVM
+listener consumes exact Gradle Test filters and case results; Robolectric
+tests use that local JVM route and do not require a connected device. A new
+adapter needs source/model, command, evidence, and recovery checks before it
+can be used for approved tasks.
+
 ## Read-only OpenCode tools
 
 Two project-scoped diagnostic tools remain available to all scheduled agents:
@@ -586,8 +704,22 @@ Two project-scoped diagnostic tools remain available to all scheduled agents:
 - `android_orchestrator_status` accepts one required `taskId` matching
   `TASK-[A-Z0-9-]+` and returns the task contract, runtime state, and evidence
   as JSON;
-- `android_orchestrator_doctor` accepts no arguments and returns the complete
-  project, dependency, SDK, and installation report as JSON.
+- `android_orchestrator_doctor` accepts optional `profileLevel` (`static`,
+  `configuration`, or `graph`) and up to 32 exact `buildEntries` for graph
+  profiling. Its optional `verificationRequest` contains criterion IDs, test
+  source paths and exact filters, affected source paths, task kind, variant
+  preference, lint choice, optional `includeAssemble`, and environment key
+  references. Selection requires the fixed `planningHead`, requests
+  configuration evidence by default, and reads
+  `automation/project-verification-policy.json` from that commit. It returns
+  an authority-free `verificationSelection` with decisions, commands, and gaps.
+  A focused Test task compiles its own inputs; a separate assemble is selected
+  only when `includeAssemble` is true. When the policy is missing, the tool may
+  return an authority-free `verificationPolicySuggestion` limited to the
+  selected tasks. Review and apply that policy through the project-policy
+  transaction before sealing a task contract. Ambiguous flavor/task choices
+  block the suggestion. The tool returns project,
+  dependency, SDK, installation, and requested capability evidence as JSON.
 
 Both tools reject a call whose runtime context is outside the worktree that
 loaded the plugin. Before `status` invokes anything, it authenticates the
@@ -595,10 +727,14 @@ installed manifest, managed-resource hashes, and executable modes against the
 packaged version. It then invokes only the fixed
 `scripts/automation/status.sh` path, passes the validated task ID as a separate
 shell expression, bounds the output to 1 MiB, and verifies that the returned
-contract ID matches the request. Neither tool asks for permission or writes
-project state. The installed planner, coder, and reviewer agents explicitly
+contract ID matches the request. Neither tool changes task approval, contracts,
+or managed installation files. The installed planner, coder, and reviewer agents explicitly
 allow these two tool names while retaining their default-deny policy; source
-preflight verifies both resolved permissions and tool discovery.
+preflight verifies both resolved permissions and tool discovery. Configuration
+and graph profiling can resolve dependencies and update Gradle caches; a profile
+does not mean that compilation or unit tests passed. The current adaptation
+scope covers compilation and local JVM unit tests, including Robolectric.
+Connected-device and dedicated UI verification are outside this scope.
 
 ### Planner queue tools and approval receipts
 

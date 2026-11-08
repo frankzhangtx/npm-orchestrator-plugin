@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { buildPolicyCli } from "./doctor/build-policy-cli.js";
+import { projectPolicyCli } from "./doctor/project-policy-cli.js";
+import { projectProfileCli } from "./doctor/project-profile-cli.js";
 import { runTrial, type TrialSpecification } from "./trial/driver.js";
 import { captureInstallationRestorePoint, sealInstallationSwitch, restoreInstallation } from "./installer/restore.js";
 
@@ -19,8 +21,10 @@ import { formatDoctorReport, runDoctor } from "./doctor/index.js";
 import {
   formatProjectInitializationResult,
   runProjectInitialization,
+  previewProjectInitializationConflicts,
   type ProjectInitializationOptions,
 } from "./installer/init.js";
+import type { InstallationFileConflict } from "./installer/install-manifest.js";
 import {
   isModuleScope,
   type GradleVerificationConfiguration,
@@ -42,7 +46,9 @@ function printHelp(): void {
   process.stdout.write(`  opencode-android-orchestrator <command> [directory]\n\n`);
   process.stdout.write(`Commands:\n`);
   process.stdout.write(`  init       Install project-local orchestration resources\n`);
-  process.stdout.write(`  build-policy  Suggest, inspect or explicitly apply a build-task policy\n`);
+  process.stdout.write(`  build-policy  Preview differences, suggest, inspect or explicitly apply a build-task policy\n`);
+  process.stdout.write(`  project-policy  Preview, explicitly apply or roll back a project verification policy\n`);
+  process.stdout.write(`  project-profile  Preview, refresh, show or roll back diagnostic project evidence\n`);
   process.stdout.write(`  doctor     Diagnose an existing installation\n`);
   process.stdout.write(`  upgrade    Upgrade unchanged managed resources\n`);
   process.stdout.write(`  uninstall  Remove unchanged managed resources\n`);
@@ -57,7 +63,7 @@ function printInitHelp(): void {
   process.stdout.write(`OpenCode Android Orchestrator init\n\n`);
   process.stdout.write(`Usage:\n`);
   process.stdout.write(
-    `  opencode-android-orchestrator init [directory] [--module-scope <all|primary>] [--primary-module <gradle-path>] [--gradle-verification-config <json-path>] [--long-command-timeout-ms <milliseconds>] [--json]\n`,
+    `  opencode-android-orchestrator init [directory] [--module-scope <all|primary>] [--primary-module <gradle-path>] [--gradle-verification-config <json-path>] [--long-command-timeout-ms <milliseconds>] [--preview-conflicts] [--accept-conflicts-file <json-path>] [--json]\n`,
   );
   process.stdout.write(`\nDefault module scope: all\n`);
   process.stdout.write(
@@ -78,7 +84,7 @@ function printDoctorHelp(): void {
   process.stdout.write(`OpenCode Android Orchestrator doctor\n\n`);
   process.stdout.write(`Usage:\n`);
   process.stdout.write(
-    `  opencode-android-orchestrator doctor [directory] [--json] [--entry=:module:task] [--analyze-build] [--analysis-timeout-ms=120000]\n`,
+    `  opencode-android-orchestrator doctor [directory] [--json] [--profile=static|configuration|graph] [--entry=:module:task] [--analyze-build] [--analysis-timeout-ms=120000]\n`,
   );
 }
 
@@ -167,6 +173,20 @@ const [command, ...commandArguments] = process.argv.slice(2);
 if (command === "build-policy") {
   try { process.stdout.write(JSON.stringify(buildPolicyCli(commandArguments), null, 2) + "\n"); }
   catch (error) { printCommandError(error); process.exitCode = 1; }
+} else if (command === "project-policy") {
+  try {
+    if (commandArguments.length === 1 && ["--help", "-h"].includes(commandArguments[0]!))
+      process.stdout.write("Usage: project-policy preview DIRECTORY CANDIDATE.json | apply DIRECTORY CANDIDATE.json CURRENT_SHA|absent CANDIDATE_SHA | auto-apply DIRECTORY CANDIDATE.json | rollback DIRECTORY PREVIOUS_SHA|absent CURRENT_SHA\n");
+    else process.stdout.write(JSON.stringify(projectPolicyCli(commandArguments), null, 2) + "\n");
+  }
+  catch (error) { printCommandError(error); process.exitCode = 1; }
+} else if (command === "project-profile") {
+  try {
+    if (commandArguments.length === 1 && ["--help", "-h"].includes(commandArguments[0]!))
+      process.stdout.write("Usage: project-profile preview|refresh DIRECTORY static|configuration|graph [EXACT_TASK...] | show DIRECTORY | rollback DIRECTORY PREVIOUS_SHA|absent CURRENT_SHA\n");
+    else process.stdout.write(JSON.stringify(projectProfileCli(commandArguments), null, 2) + "\n");
+  }
+  catch (error) { printCommandError(error); process.exitCode = 1; }
 } else if (command === "trial-run" || command === "trial-recover") {
   try {
     if (commandArguments.length !== 1) throw new Error(`Usage: ${command} SPECIFICATION.json`);
@@ -211,6 +231,8 @@ if (command === "build-policy") {
     let primaryModule: string | undefined;
     let gradleVerificationConfigPath: string | undefined;
     let longCommandTimeoutMs: number | undefined;
+    let acceptedConflictsPath: string | undefined;
+    let previewConflicts = false;
     let json = false;
     const unexpected: string[] = [];
 
@@ -218,6 +240,20 @@ if (command === "build-policy") {
       const argument = commandArguments[index] ?? "";
       if (argument === "--json") {
         json = true;
+      } else if (argument === "--preview-conflicts") {
+        previewConflicts = true;
+      } else if (argument === "--accept-conflicts-file") {
+        const value = commandArguments[index + 1];
+        if (value === undefined || value.startsWith("-")) {
+          unexpected.push(argument);
+        } else {
+          acceptedConflictsPath = value;
+          index += 1;
+        }
+      } else if (argument.startsWith("--accept-conflicts-file=")) {
+        const value = argument.slice("--accept-conflicts-file=".length);
+        if (value.length === 0) unexpected.push(argument);
+        else acceptedConflictsPath = value;
       } else if (argument === "--module-scope") {
         const value = commandArguments[index + 1];
         if (value === undefined || value.startsWith("-")) {
@@ -318,6 +354,23 @@ if (command === "build-policy") {
         if (longCommandTimeoutMs !== undefined) {
           options.longCommandTimeoutMs = longCommandTimeoutMs;
         }
+        if (previewConflicts) {
+          if (acceptedConflictsPath !== undefined) {
+            throw new Error("Conflict preview cannot also accept conflicts.");
+          }
+          const report = previewProjectInitializationConflicts(
+            targetDirectory ?? process.cwd(), options,
+          );
+          process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+          process.exitCode = 0;
+        } else {
+        if (acceptedConflictsPath !== undefined) {
+          const parsed: unknown = JSON.parse(readFileSync(resolve(acceptedConflictsPath), "utf8"));
+          if (!Array.isArray(parsed)) {
+            throw new Error("Accepted conflicts file must contain the preview conflicts array.");
+          }
+          options.acceptedConflicts = parsed as InstallationFileConflict[];
+        }
         const result = runProjectInitialization(
           targetDirectory ?? process.cwd(),
           options,
@@ -328,6 +381,7 @@ if (command === "build-policy") {
             : formatProjectInitializationResult(result),
         );
         process.exitCode = 0;
+        }
       } catch (error) {
         printCommandError(error);
         process.exitCode = 1;
@@ -515,7 +569,9 @@ if (command === "build-policy") {
     process.exitCode = 0;
   } else {
     const unknownOptions = commandArguments.filter(
-      (argument) => argument.startsWith("-") && argument !== "--json" && argument !== "--analyze-build" && !argument.startsWith("--entry=") && !argument.startsWith("--analysis-timeout-ms="),
+      (argument) => argument.startsWith("-") && argument !== "--json" && argument !== "--analyze-build" &&
+        !["--profile=static", "--profile=configuration", "--profile=graph"].includes(argument) &&
+        !argument.startsWith("--entry=") && !argument.startsWith("--analysis-timeout-ms="),
     );
     const targetDirectories = commandArguments.filter(
       (argument) => !argument.startsWith("-"),
@@ -534,6 +590,9 @@ if (command === "build-policy") {
         checkInstallation: true,
         buildEntries: commandArguments.filter(arg => arg.startsWith("--entry=")).map(arg => arg.slice(8)),
         analyzeBuild: commandArguments.includes("--analyze-build"),
+        ...(commandArguments.some(arg => arg.startsWith("--profile=")) ? {
+          profileLevel: commandArguments.find(arg => arg.startsWith("--profile="))!.slice(10) as "static" | "configuration" | "graph",
+        } : {}),
         buildAnalysisTimeoutMs: Number(commandArguments.find(arg => arg.startsWith("--analysis-timeout-ms="))?.split("=")[1] ?? 120000),
         targetDirectory: targetDirectories[0] ?? process.cwd(),
       });

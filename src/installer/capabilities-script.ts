@@ -2,11 +2,15 @@
 // resolves dependency configurations or reaches outside the selected build.
 export const CAPABILITIES_INIT_SCRIPT = String.raw`
 gradle.projectsEvaluated {
-    if (!gradle.includedBuilds.empty) throw new GradleException("Composite builds are not supported by the Android capability model")
+    def included = gradle.includedBuilds.collect { [name:it.name, root:it.projectDir.absolutePath] }
     def androidIds = ["com.android.application":"application", "com.android.library":"library",
         "com.android.dynamic-feature":"dynamic-feature", "com.android.test":"test", "com.android.asset-pack":"asset-pack"]
     def projects = gradle.rootProject.allprojects.collectEntries { [(it.path): it] }
     def android = projects.values().findAll { p -> androidIds.keySet().any { p.pluginManager.hasPlugin(it) } }
+    def pluginBuild = android.empty && (gradle.rootProject.projectDir.name == "buildSrc" ||
+        gradle.rootProject.allprojects.any { p -> p.pluginManager.hasPlugin("java-gradle-plugin") ||
+        p.pluginManager.hasPlugin("groovy-gradle-plugin") || p.pluginManager.hasPlugin("org.gradle.kotlin.kotlin-dsl") }
+    )
     def get = { owner, name ->
         if (owner == null) return null
         // Gradle extensions (notably kotlin on AGP 4.x source sets) can be
@@ -23,6 +27,9 @@ gradle.projectsEvaluated {
         p.configurations.each { c -> c.dependencies.withType(org.gradle.api.artifacts.ProjectDependency).each { d ->
             def target = d.metaClass.respondsTo(d, "getPath") ? d.getPath() : d.getDependencyProject().path
             deps.add(target)
+        }
+        c.dependencies.withType(org.gradle.api.artifacts.ExternalModuleDependency).each { d ->
+            if (d.group != null && d.name != null) deps.add([group:d.group, name:d.name])
         } }
         // Packaging declarations may not appear as ordinary ProjectDependency
         // edges. Treat their outputs as inputs to the application package.
@@ -31,12 +38,15 @@ gradle.projectsEvaluated {
             def declared = get(extension, name)
             if (declared != null) declared.each { deps.add(it.toString()) }
         }
-        [(key): deps.toList().sort()]
+        [(key): deps.toList().sort { it.toString() }]
     }
-    def selected = android.collect { it.path } as Set
+    // Emit every declared JVM project in a composite build. The shared model
+    // selects only product dependencies after all build records are joined.
+    def selected = pluginBuild ? ([] as Set) : projects.values().findAll { p -> android.contains(p) || p.pluginManager.hasPlugin("java") ||
+        p.pluginManager.hasPlugin("org.jetbrains.kotlin.jvm") }.collect { it.path } as Set
     for (boolean changed = true; changed;) {
         changed = false
-        selected.toList().each { key -> dependencies[key].each { dep -> if (selected.add(dep)) changed = true } }
+        selected.toList().each { key -> dependencies[key].each { dep -> if (dep instanceof String && selected.add(dep)) changed = true } }
     }
     def modules = selected.toList().sort().collect { key ->
         def p = projects[key]
@@ -87,7 +97,10 @@ gradle.projectsEvaluated {
             applicationId:get(get(extension, "defaultConfig"), "applicationId")?.toString(),
             dependencies:dependencies[key], sources:sources, tasks:tasks.sort { it.path }]
     }
-    def json = groovy.json.JsonOutput.toJson([version:1, buildRoot:gradle.rootProject.projectDir.absolutePath, modules:modules])
+    def json = groovy.json.JsonOutput.toJson([version:2, buildRoot:gradle.rootProject.projectDir.absolutePath,
+        buildName:gradle.rootProject.name, kind:pluginBuild ? "plugin" : "business",
+        includes:included, modules:modules,
+        coordinates:projects.values().collect { p -> [path:p.path, group:p.group?.toString(), name:p.name] }])
     println("OPENCODE_ANDROID_ORCHESTRATOR_MODEL=" + java.util.Base64.encoder.encodeToString(json.getBytes("UTF-8")))
 }
 `;

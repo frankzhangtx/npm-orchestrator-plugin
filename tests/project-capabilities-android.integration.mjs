@@ -6,10 +6,10 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 const { selectVerification } = createRequire(import.meta.url)('../templates/automation/verification/project.cjs');
-const { runPhase } = createRequire(import.meta.url)('../templates/automation/verification/inventory.cjs');
+const { runPhase, captureSnapshotBaseline } = createRequire(import.meta.url)('../templates/automation/verification/inventory.cjs');
 import { discoverGradleProjectConfiguration, planAdaptiveProjectTemplates, runProjectInitialization,
   installationDoctorChecks, planProjectUpgrade, applyProjectUpgrade, runProjectUpgrade, planProjectUninstall, applyProjectUninstall,
-  INSTALLATION_MANIFEST_RELATIVE_PATH } from '../dist/index.js';
+  INSTALLATION_MANIFEST_RELATIVE_PATH, inspectProjectProfile, selectTaskVerification } from '../dist/index.js';
 function files(root) { return existsSync(root) ? readdirSync(root,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(root,e.name)):[join(root,e.name)]) : []; }
 function write(root,name,text,mode) { const p=join(root,name);mkdirSync(dirname(p),{recursive:true});writeFileSync(p,text,mode===undefined?undefined:{mode}); }
 
@@ -87,6 +87,18 @@ dependencies { api project(':${dep}'); ${testing} }
   assert.deepEqual(selected.affectedModules,[':feature',':surface']);
   assert.deepEqual(selected.tasks.fullUnitTestTasks,[':feature:testStagingUnitTest',':surface:testStagingUnitTest']);
   assert.deepEqual(selected.tasks.assembleTasks,[':feature:assembleStaging',':surface:assembleStaging']);
+  assert(selected.entryDecisions.some(entry=>entry.task===':feature:testStagingUnitTest'&&entry.decision==='selected'));
+  assert(selected.entryDecisions.every(entry=>!entry.task.includes('Debug')));
+  const resourceContract={...impactContract,allowedPaths:[prefix+'components/feature/meta/Manifest.xml']};
+  const resourceImpact=selectVerification({...plan.automationConfig,lintEnabled:false},resourceContract,root,
+    [prefix+'components/feature/meta/Manifest.xml']);
+  assert.deepEqual(resourceImpact.affectedModules,[':feature',':surface']);
+  assert.deepEqual(resourceImpact.tasks.assembleTasks,[':feature:assembleStaging',':surface:assembleStaging']);
+  const testResourceContract={...impactContract,allowedPaths:[prefix+'components/feature/checks/resources/expected.txt']};
+  const testResourceImpact=selectVerification({...plan.automationConfig,lintEnabled:false},testResourceContract,root,
+    [prefix+'components/feature/checks/resources/expected.txt']);
+  assert.deepEqual(testResourceImpact.affectedModules,[':feature']);
+  assert.deepEqual(testResourceImpact.tasks.assembleTasks,[]);
   write(root,'.git/impact-verification-plan.json',JSON.stringify(selected,null,2));
   const args=[...selected.tasks.fullUnitTestTasks,...selected.tasks.assembleTasks,'--console=plain'];
   const built=run(join(buildRoot,'gradlew'),args,{cwd:buildRoot});write(root,'.git/capability-build.log',built.stdout+built.stderr);
@@ -99,7 +111,7 @@ dependencies { api project(':${dep}'); ${testing} }
     return run(exe,args,opts);
   };
   const installed=runProjectInitialization(buildRoot,{projectDetection:discovery.detection,gradleVerification:discovery.gradleVerification,androidSdkDirectory:sdk,processRunner:installRunner});
-  assert.equal(installed.managedFileCount,55);
+  assert.equal(installed.managedFileCount,72);
   assert.equal(installed.targetDirectory,root);
   if(nested)assert.equal(existsSync(join(buildRoot,'automation')),false);
   const checks=installationDoctorChecks(root);assert(checks.every(c=>c.status!=='fail'),JSON.stringify(checks));
@@ -128,16 +140,17 @@ dependencies { api project(':${dep}'); ${testing} }
     const contract=JSON.parse(readFileSync(join(root,'automation/tasks/TASK-TEMPLATE.json.example'),'utf8'));
     Object.assign(contract,{id:'TASK-NESTED-REAL',title:'Return the approved extra answer',planPath:'docs/plans/TASK-NESTED-REAL.md',
       acceptanceCriteria:['Extra returns 43 while existing Android consumers retain 42'],nonGoals:['No changes to existing answers or build configuration'],
-      targetTests:[{gradleTask:':domain:test',filter:'example.*'}]});
+      allowedPaths:['android/domain/src/main/java/example/Extra.java','android/domain/src/test/java/example/AddedTest.java'],
+      targetTests:[{gradleTask:':domain:test',filter:'example.ValueTest.value'},
+        {gradleTask:':domain:test',filter:'example.AddedTest.approved'}]});
     contract.verification.cases=[{id:'EXTRA-ANSWER',criterion:1,intent:'change',before:'fail',after:'pass',source:'userRequirement',
-      test:{target:0,className:'example.AddedTest',name:'approved'},expectedFailure:{type:'java.lang.AssertionError',messageIncludes:'approved extra',origin:'Approved extra answer assertion'}}];
+      test:{target:1,className:'example.AddedTest',name:'approved'},expectedFailure:{type:'java.lang.AssertionError',messageIncludes:'approved extra',origin:'Approved extra answer assertion'}}];
     const contractFile=join(root,'automation/tasks/'+contract.id+'.json');
     writeFileSync(contractFile,JSON.stringify(contract));
     write(root,contract.planPath,'Approved extra answer without changing existing answers\n');
     const evidence=join(root,'.git/automation-runtime/evidence',contract.id);
-    write(evidence,'baseline.json',JSON.stringify({head:git('rev-parse','HEAD')}));
     const phase=name=>runPhase(name,contractFile,join(root,'automation/config.json'),root,evidence);
-    assert.equal(phase('baseline').summary.existing,1);
+    assert.equal(captureSnapshotBaseline(contractFile,join(root,'automation/config.json'),root,evidence).inventory.execution,'NOT_RUN');
     write(buildRoot,'domain/src/test/java/example/AddedTest.java','package example; import org.junit.*; public class AddedTest { @Test public void approved() { Assert.assertEquals("approved extra", 43, Extra.answer()); } }\n');
     assert.equal(phase('red').summary.expectedRed,1);
     write(buildRoot,'domain/src/main/java/example/Extra.java','package example; public class Extra { public static int answer() { return 43; } }\n');
@@ -150,9 +163,64 @@ dependencies { api project(':${dep}'); ${testing} }
   applyProjectUninstall(planProjectUninstall(root));
   assert.equal(existsSync(join(root,'automation/config.json')),false);
   write(buildRoot,'external-build/settings.gradle',"rootProject.name='external-build'\n");
-  write(buildRoot,'external-build/build.gradle',"plugins { id 'java-library' }\n");
+  write(buildRoot,'external-build/build.gradle',`plugins { id 'java-library' }
+group='sample'; version='1.0'
+dependencies { ${testing} }
+`);
+  write(buildRoot,'external-build/src/main/java/sample/Bridge.java',
+    'package sample; public class Bridge { public static int answer() { return 42; } }\n');
+  write(buildRoot,'external-build/src/test/java/sample/BridgeTest.java',
+    'package sample; import org.junit.*; public class BridgeTest { @Test public void answer() { Assert.assertEquals(42, Bridge.answer()); } }\n');
+  write(buildRoot,'domain/build.gradle',readFileSync(join(buildRoot,'domain/build.gradle'),'utf8')+"\ndependencies { implementation 'sample:external-build:1.0' }\n");
+  write(buildRoot,'domain/src/main/java/example/Domain.java',
+    'package example; public class Domain { public static int answer() { return sample.Bridge.answer(); } }\n');
   write(buildRoot,'settings.gradle',readFileSync(join(buildRoot,'settings.gradle'),'utf8')+"\nincludeBuild 'external-build'\n");
-  assert.throws(()=>discoverGradleProjectConfiguration(buildRoot,run,{timeoutMs:240000}),
-    e=>e.code==='GRADLE_TASK_DISCOVERY_FAILED'&&e.details.some(d=>d.includes('Composite builds are not supported')));
+  const composite=discoverGradleProjectConfiguration(buildRoot,run,{timeoutMs:240000});
+  const profile=inspectProjectProfile({targetDirectory:buildRoot,level:'configuration',timeoutMs:240000});
+  assert.equal(profile.status,'available',JSON.stringify(profile.diagnostics));
+  for(const android of profile.runtime.androidEnvironment) {
+    assert.match(android.buildToolsVersion,/^[0-9]+(?:\.[0-9]+){1,3}$/);
+    assert(profile.inputs.files.includes(`android-build-tools:${android.project}:${android.buildToolsVersion}`));
+  }
+  const policy={version:1,projectIdentity:profile.project.identity,buildMode:'compatible',
+    allowedTaskPaths:profile.capabilities.modules.flatMap(module=>module.tasks.map(task=>task.path)),
+    allowedEnvironmentKeys:[],enabledKinds:['unit','device','assemble','lint']};
+  const selectedProposal=selectTaskVerification(profile,policy,{version:1,taskKind:'behavior-change',
+    criteria:[{id:'BRIDGE',testSourcePath:`${prefix}external-build/src/test/java/sample/BridgeTest.java`,filter:'sample.BridgeTest'}],
+    affectedPaths:[`${prefix}external-build/src/main/java/sample/Bridge.java`],includeAssemble:true,includeLint:false,variants:'all',environmentKeys:[]});
+  assert.equal(selectedProposal.status,'readyForReview',JSON.stringify(selectedProposal.gaps));
+  assert.deepEqual(selectedProposal.demand.targets,[{criterionId:'BRIDGE',taskPath:':external-build:test',filter:'sample.BridgeTest'}]);
+  assert(selectedProposal.demand.auxiliaryTasks.some(task=>task.startsWith(':surface:assemble')));
+  assert(selectedProposal.decisions.every(item=>!item.task.startsWith(':unrelated:')));
+  assert.equal(composite.detection.capabilities.version,2);
+  assert(composite.detection.capabilities.builds.some(b=>b.id===':external-build'&&b.kind==='business'));
+  assert.deepEqual(composite.detection.capabilities.modules.map(m=>m.gradlePath),[':domain',':external-build',':feature',':surface']);
+  const bridge=composite.detection.capabilities.modules.find(m=>m.gradlePath===':external-build');
+  assert.equal(bridge.localGradlePath,':');
+  assert(bridge.tasks.some(t=>t.path===':external-build:test'&&t.buildId===':external-build'&&t.localPath===':test'));
+  assert(composite.detection.capabilities.modules.find(m=>m.gradlePath===':domain').dependencies.includes(':external-build'));
+  const compositeConfig=planAdaptiveProjectTemplates(root,{projectDetection:composite.detection,
+    gradleVerification:composite.gradleVerification}).automationConfig;
+  const compositePlan=selectVerification({...compositeConfig,lintEnabled:false},
+    {id:'TASK-COMPOSITE',planPath:'docs/plans/TASK-COMPOSITE.md',allowedPaths:[prefix+'external-build/src/main/**'],
+      targetTests:[{gradleTask:':external-build:test'}],verification:{scope:{version:1,mode:'affected',variants:'all',maxManualRetries:1}}},
+    root,[prefix+'external-build/src/main/java/sample/Bridge.java']);
+  assert.deepEqual(compositePlan.affectedModules,[':domain',':external-build',':feature',':surface']);
+  assert(compositePlan.reasons.some(reason=>reason.module===':domain'&&reason.dependencies?.includes(':external-build')));
+  const compositeRun=run(join(buildRoot,'gradlew'),[...compositePlan.tasks.fullUnitTestTasks,
+    ...compositePlan.tasks.assembleTasks,'--console=plain'],{cwd:buildRoot});
+  write(root,'.git/composite-build.log',compositeRun.stdout+compositeRun.stderr);
+  assert.equal(compositeRun.status,0,compositeRun.stdout+compositeRun.stderr);
+  assert(compositeRun.stdout.includes(':external-build:test'));
+  write(buildRoot,'build-logic/settings.gradle',"rootProject.name='build-logic'\n");
+  write(buildRoot,'build-logic/build.gradle',"plugins { id 'java-library' }\n");
+  write(buildRoot,'settings.gradle',readFileSync(join(buildRoot,'settings.gradle'),'utf8')+"\nincludeBuild 'build-logic'\n");
+  const namedBusiness=discoverGradleProjectConfiguration(buildRoot,run,{timeoutMs:240000});
+  assert(namedBusiness.detection.capabilities.builds.some(b=>b.id===':build-logic'&&b.kind==='business'));
+  write(buildRoot,'build-logic/build.gradle',"plugins { id 'java-gradle-plugin' }\n");
+  const actualPlugin=discoverGradleProjectConfiguration(buildRoot,run,{timeoutMs:240000});
+  assert(actualPlugin.detection.capabilities.builds.some(b=>b.id===':build-logic'&&b.kind==='plugin'));
+  assert(actualPlugin.detection.capabilities.modules.every(m=>m.buildId!==':build-logic'));
+  assert(actualPlugin.gradleVerification.fullUnitTestTasks.every(task=>!task.startsWith(':build-logic:')));
   write(root,'.git/capability-summary.json',JSON.stringify({gradleTasks:args,model:discovery.detection.capabilities,installed:true,doctor:true,upgrade:'simulated prior-version manifest with current model',uninstall:true,modelCalls:false,nested,realWorktreeAndInventory:nested},null,2));
 });

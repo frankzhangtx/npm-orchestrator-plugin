@@ -21,6 +21,7 @@ import {
   EXPECTED_MANAGED_FILE_COUNT,
   INSTALLATION_MANIFEST_RELATIVE_PATH,
   formatDoctorReport,
+  inspectProjectProfile,
   readInstallationManifest,
   runDoctor,
   runProjectInitialization,
@@ -178,6 +179,25 @@ test("installed doctor validates dependencies, inventory, files, modes, backups,
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("project readiness and managed installation drift are reported independently", () => {
+  const { root } = createInstalledFixture();
+  try {
+    assert.equal(spawnSync('git', ['init', '-q', root]).status, 0);
+    const healthy = inspectProjectProfile({ targetDirectory: root, level: 'static', fingerprintKey: 'k'.repeat(64) });
+    assert.equal(healthy.installation.state, 'managed');
+    assert.equal(healthy.installation.health, 'healthy');
+    assert(healthy.installation.recommendations[0].includes('managed installation'));
+    writeFileSync(join(root, 'automation/verification/runtime.init.gradle'), '// drift\n');
+    const drifted = inspectProjectProfile({ targetDirectory: root, level: 'static', fingerprintKey: 'k'.repeat(64) });
+    assert.equal(drifted.installation.state, 'drift');
+    assert.equal(drifted.installation.health, 'unhealthy');
+    assert(drifted.installation.recommendations[0].includes('repair'));
+    assert(drifted.diagnostics.some(item => item.code === 'INSTALLATION_DRIFT'));
+    assert.equal(drifted.project.identity, healthy.project.identity);
+    assert.equal(drifted.staticDetection.isAndroidProject, healthy.staticDetection.isAndroidProject);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("installed doctor warns without failing while the required prefix is unconfigured", () => {

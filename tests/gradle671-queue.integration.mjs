@@ -28,6 +28,9 @@ test('Gradle 6.7.1 legacy flavored Android and JVM queue automatically integrate
   unlinkSync(join(f.root,'settings.gradle.kts'));
   write(f.root,'settings.gradle',"rootProject.name='legacy-continuity'\ninclude ':app', ':domain'\n");
   write(f.root,'build.gradle',`buildscript { repositories { ${legacyRepositories} }; dependencies { classpath 'com.android.tools.build:gradle:4.2.2'; classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.4.32' } }
+${process.env.ORCHESTRATOR_LEGACY_RECOVERY === '1' ? `def recoveryFault = file(${JSON.stringify(join(f.base,'legacy-once-fault'))})
+if (recoveryFault.exists()) { recoveryFault.delete(); throw new GradleException('One-shot fixture configuration interruption') }
+` : ''}
 allprojects { repositories { ${legacyRepositories} } }
 `);
   unlinkSync(join(f.root,'app/build.gradle.kts'));
@@ -85,14 +88,26 @@ else process.exit(4);
     const id='TASK-REAL-'+letter,name='Task'+letter,value=taskContract(f,id);
     Object.assign(value,{schemaVersion:8,allowedPaths:[`app/src/main/java/example/${name}.java`,`app/src/test/java/example/${name}Test.java`],
       forbiddenPaths:f.config.protectedPaths,targetTests:[{gradleTask:':app:testDemoDebugUnitTest',filter:'example.*'}],
-      recovery:{version:1,scope:'baseline',maxEnvironmentRetries:0,maxManualRetries:0,maxElapsedMs:900000,initialDelayMs:1000,maxDelayMs:1000,maxSameFailureRetries:0},
+      recovery:{version:1,scope:'baseline',maxEnvironmentRetries:0,maxManualRetries:process.env.ORCHESTRATOR_LEGACY_RECOVERY === '1'?1:0,maxElapsedMs:900000,initialDelayMs:1000,maxDelayMs:1000,maxSameFailureRetries:0},
       execution:{version:1,maxRunMs:600000,maxStageMs:300000,terminationGraceMs:1000},
       stageRecovery:{version:1,maxEnvironmentRetries:0,maxElapsedMs:900000,initialDelayMs:1000,maxDelayMs:1000,maxSameFailureRetries:0},
       continuity:{version:1,isolatedAutoIntegration:true,planningRefresh:'completedQueueTasks',planningInputs:[`app/src/main/java/example/${name}.java`,`app/src/test/java/example/${name}Test.java`,'app/src/main/java/example/Domain.java','app/src/test/java/example/LegacyTest.java']}});
     value.verification.cases=[{id:'APPROVED-ANSWER',criterion:1,intent:'change',before:'fail',after:'pass',source:'userRequirement',
       test:{target:0,className:'example.'+name+'Test',name:'approved'},expectedFailure:{type:'java.lang.AssertionError',messageIncludes:'approved answer',origin:'Approved task-specific answer assertion'}}];
-    const draft=f.queue.draft({contract:value,plan:'# Approve task-specific answer 43 and preserve all other answers\n',...f.queue.snapshot(),...(letter==='B'?{dependsOn:['TASK-REAL-A']}:{})});
+    const draft=f.queue.draft({contract:value,plan:'# Approve task-specific answer 43 and preserve all other answers\n',
+      verificationFallbackReason:'Retained V8 legacy queue fixture verifies old Android task continuity before V10 migration.',
+      ...f.queue.snapshot(),...(letter==='B'?{dependsOn:['TASK-REAL-A']}:{})});
     f.queue.enqueue(draft.key,draft.digest,f.queue.approvalText(draft));
+  }
+  if (process.env.ORCHESTRATOR_LEGACY_RECOVERY === '1') {
+    write(f.base,'legacy-once-fault','interrupt the first real Gradle configuration once\n');
+    const blocked = await run(f,{allowCrash:true,timeoutMs:300000});
+    write(f.base,'task-A-one-shot-failure.log',blocked.output);
+    assert.equal(blocked.item.state,'BLOCKED',blocked.output+blocked.item.waitingReason);
+    assert(blocked.item.taskRoot,'Failed legacy execution must preserve its workspace');
+    assert.equal(command(f.root,['rev-parse','main']),baseline);
+    assert.equal(existsSync(join(f.base,'legacy-once-fault')),false,'Real Gradle consumed the one-shot fault');
+    f.queue.request('TASK-REAL-A','resume',f.config.approvalPhrases.resume);
   }
   for(const letter of ['A','B']) {
     const result=await run(f,{timeoutMs:660000});

@@ -1,5 +1,13 @@
 # Gradle 6.7.1 review fixes (1.2.0)
 
+The current local adaptation candidate also probes Gradle 6.7.1 with JDK 8,
+AGP 4.2.2 and android-30/Build Tools 30.0.3. A two-task isolated queue fixture
+ran actual Android JVM tests and local integration. Its Coder/Reviewer roles
+were simulated; native-model Review and recovery remain separate acceptance
+work. Doctor records the actual build JVM and configured Test JVM, and reports
+an incompatible JVM as an environment block. It does not silently change the
+project wrapper, plugin, or installed SDK to gain a passing result.
+
 These changes are included in 1.2.0 and are absent from
 1.1.0. Use the pinned 1.5.0 package, including the lazy Android
 test-output compatibility fix. Do not copy individual

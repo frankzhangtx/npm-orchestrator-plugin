@@ -1,5 +1,5 @@
 import { queuePolicy, type QueuePolicy } from "../config/queue-policy.js";
-import { detectionWithCapabilities, validateProjectCapabilities, validateConfigurationModel, capabilityVerification, buildProtectedPaths, type ProjectCapabilities } from "./project-capabilities.js";
+import { detectionWithCapabilities, validateProjectCapabilities, validateConfigurationModel, capabilityVerification, buildProtectedPaths, capabilityProtectedPaths, type ProjectCapabilities } from "./project-capabilities.js";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
@@ -526,6 +526,7 @@ export function planAdaptiveProjectTemplates(
   );
   const protectedPaths = unique([
     ...baseProtectedPaths,
+    ...(detection.capabilities?.version === 2 ? capabilityProtectedPaths(detection.capabilities) : []),
     ...(detection.capabilities?.buildRoot !== undefined && detection.capabilities.buildRoot !== "."
       ? buildProtectedPaths(detection.capabilities.buildRoot) : []),
     androidProject.settingsFile,

@@ -25,17 +25,24 @@ function contained(root, relative) {
 function inputFingerprint(root, entries, args = [], environment = process.env) {
   root = fs.realpathSync(root);
   assert(entries.length > 0 && entries.length <= 32 && entries.every(taskPath), 'Exact Gradle entries required');
+  const top=cp.spawnSync('git',['-C',root,'rev-parse','--show-toplevel'],{encoding:'utf8'});
+  assert(top.status===0,'Build analysis requires a Git root');
+  const repository=fs.realpathSync(top.stdout.trim());
   // git supplies tracked plus untracked build inputs; ignored generated outputs are excluded.
-  const result = cp.spawnSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', '-z'], {encoding:'utf8',maxBuffer:16*1024*1024});
+  const result = cp.spawnSync('git', ['-C', repository, 'ls-files', '-co', '--exclude-standard', '-z'], {encoding:'utf8',maxBuffer:16*1024*1024});
   assert(result.status === 0, 'Build analysis requires a readable Git workspace');
   const files = [...new Set(result.stdout.split('\0').filter(Boolean))].filter(file =>
+    !file.split('/').some(part => ['.git','.gradle','.automation-plugin','.opencode','node_modules'].includes(part)) &&
     /(^|\/)(settings|build)\.gradle(\.kts)?$|\.gradle(\.kts)?$|(^|\/)gradle\.properties$|(^|\/)gradlew(\.bat)?$|(^|\/)(gradle|buildSrc|build-logic|convention-plugins)\//.test(file)).sort();
   const inputs = files.map(file => {
-    const full = contained(root,file);
+    const full = contained(repository,file);
     return [file, fs.existsSync(full) ? hash(fs.readFileSync(full)) : 'missing'];
   });
   const home = environment.GRADLE_USER_HOME || path.join(require('node:os').homedir(),'.gradle');
-  const external = [path.join(root,'local.properties'),path.join(home,'gradle.properties'),path.join(home,'init.gradle'),path.join(home,'init.gradle.kts')];
+  const settingsRoots=[...new Set(files.filter(file=>/(^|\/)settings\.gradle(\.kts)?$/.test(file))
+    .map(file=>path.dirname(path.join(repository,file))))];
+  const external = [...settingsRoots.map(directory=>path.join(directory,'local.properties')),
+    path.join(root,'local.properties'),path.join(home,'gradle.properties'),path.join(home,'init.gradle'),path.join(home,'init.gradle.kts')];
   const init = path.join(home,'init.d');
   if(fs.existsSync(init)) for(const file of fs.readdirSync(init).sort()) if(/\.gradle(\.kts)?$/.test(file))external.push(path.join(init,file));
   const externalInputs=external.map(file=>[file.startsWith(root+path.sep)?path.relative(root,file):file,fs.existsSync(file)?hash(fs.readFileSync(file)):'missing']);
@@ -43,16 +50,31 @@ function inputFingerprint(root, entries, args = [], environment = process.env) {
     !/^(AUTOMATION_|OPENCODE_|ORCHESTRATOR_|PWD$|OLDPWD$|SHLVL$|_$|TERM|COLORTERM|NODE_TEST_CONTEXT)/.test(key)).sort(([a],[b])=>a.localeCompare(b)));
   const java = cp.spawnSync(environment.JAVA_HOME ? path.join(environment.JAVA_HOME,'bin/java') : 'java', ['-version'],
     {encoding:'utf8',timeout:10000,env:environment});
-  return digest({version:1,analyzerSha256:hash(fs.readFileSync(path.join(__dirname,'build-graph.init.gradle'))),entries:[...entries].sort(),args,inputs,externalInputs,environment:digest(env),java:{status:java.status,output:java.stderr,error:java.error?.code}});
+  return digest({version:2,selectedBuildRoot:path.relative(repository,root).split(path.sep).join('/')||'.',
+    analyzerSha256:hash(fs.readFileSync(path.join(__dirname,'build-graph.init.gradle'))),entries:[...entries].sort(),args,
+    inputs,externalInputs,environment:digest(env),java:{status:java.status,output:java.stderr,error:java.error?.code}});
 }
 function validateRules(rules) {
   assert(Array.isArray(rules) && rules.length <= 4096, 'Invalid build policy rules');
   const ids = new Set();
   for (const rule of rules) {
-    assert(rule && Object.keys(rule).sort().join() === 'buildRoot,deleteTargets,dependencies,entryTasks,finalizers,id,inputFingerprint,source,stage,task,type,variant', 'Invalid build rule fields');
+    const legacy='buildRoot,deleteTargets,dependencies,entryTasks,finalizers,id,inputFingerprint,source,stage,task,type,variant';
+    const composite='buildId,buildRoot,deleteTargets,dependencies,dependencyRefs,entryTasks,finalizerRefs,finalizers,id,inputFingerprint,localTask,source,stage,task,type,variant';
+    assert(rule && [legacy,composite].includes(Object.keys(rule).sort().join()), 'Invalid build rule fields');
+    const qualified=Object.hasOwn(rule,'buildId');
     assert(typeof rule.id === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(rule.id) && !ids.has(rule.id), 'Invalid or duplicate rule id');ids.add(rule.id);
     assert(taskPath(rule.task) && typeof rule.type === 'string' && /^[A-Za-z0-9_.$]+$/.test(rule.type), 'Invalid build task identity');
     assert(rule.buildRoot === '.' || safeRelative(rule.buildRoot), 'Invalid build root');
+    if(qualified) {
+      assert((rule.buildId===':' || taskPath(rule.buildId)) && taskPath(rule.localTask) &&
+        (rule.buildId === ':' ? rule.localTask : rule.buildId + rule.localTask) === rule.task,
+        'Invalid composite build task identity');
+      for(const key of ['dependencyRefs','finalizerRefs']) {
+        assert(Array.isArray(rule[key]) && rule[key].every(ref=>ref && Object.keys(ref).sort().join()==='buildRoot,task' &&
+          (ref.buildRoot==='.' || safeRelative(ref.buildRoot)) && taskPath(ref.task)), 'Invalid composite dependency identity');
+        assert(new Set(rule[key].map(ref=>canonical(ref))).size===rule[key].length,'Duplicate composite dependency identity');
+      }
+    }
     assert(['focused','build','prepare'].includes(rule.stage) && typeof rule.variant === 'string' && rule.variant.length <= 128, 'Invalid rule context');
     for(const key of ['entryTasks','dependencies','finalizers']) assert(Array.isArray(rule[key]) && (key !== 'entryTasks' || rule[key].length > 0) && rule[key].every(taskPath) && new Set(rule[key]).size === rule[key].length, 'Invalid rule graph edges');
     assert(/^[a-f0-9]{64}$/.test(rule.inputFingerprint) && typeof rule.source === 'string' && rule.source.length > 0, 'Rule requires input fingerprint and authorization source');
@@ -68,7 +90,8 @@ function readPolicy(root) {
   const file = contained(root, 'automation/build-task-policy.json');
   assert(!fs.lstatSync(file).isSymbolicLink(), 'Policy must be a regular file');
   const policy = JSON.parse(fs.readFileSync(file,'utf8'));
-  assert(policy.version === 1 && Object.keys(policy).sort().join() === 'rules,version', 'Invalid project build policy');
+  assert([1,2].includes(policy.version) && Object.keys(policy).sort().join() === 'rules,version', 'Invalid project build policy');
+  assert(policy.rules.every(rule=>Object.hasOwn(rule,'buildId') === (policy.version===2)), 'Mixed build policy rule versions');
   validateRules(policy.rules);return {policy,sha256:digest(policy)};
 }
 function checkSnapshot(contract, root) {
@@ -89,10 +112,78 @@ function runtimeRules(contract, root, buildRoot, entries, stage) {
   assert(rules.length > 0, 'No authorized build closure for the requested stage and entries');
   const relative = path.relative(root,buildRoot).split(path.sep).join('/') || '.';
   for(const rule of rules) {
-    assert(rule.buildRoot === relative && rule.inputFingerprint === fingerprint, 'Build analysis fingerprint changed; refresh and approve the policy');
-    for(const target of rule.deleteTargets)contained(buildRoot,target.root);
+    assert((Object.hasOwn(rule,'buildId') || rule.buildRoot === relative) && rule.inputFingerprint === fingerprint,
+      'Build analysis fingerprint changed; refresh and approve the policy');
+    const owner = rule.buildRoot === '.' ? root : contained(root,rule.buildRoot);
+    for(const target of rule.deleteTargets)contained(owner,target.root);
   }
   return rules;
+}
+function joinBuildGraphs(records, selectedRoot) {
+  assert(records.length > 0 && records.length <= 128, 'Invalid number of build graphs');
+  const reports = records.map(record => JSON.parse(record[1]));
+  if (reports.length === 1 && reports[0].version === 1) return reports[0];
+  assert(reports.every(report => report.version === 2 && typeof report.root === 'string' &&
+    Array.isArray(report.includes) && Array.isArray(report.nodes)), 'Mixed or malformed build graph records');
+  const git = cp.spawnSync('git',['-C',selectedRoot,'rev-parse','--show-toplevel'],{encoding:'utf8'});
+  assert(git.status === 0, 'Build graph requires a Git root');
+  const repository = fs.realpathSync(git.stdout.trim());
+  const safeRoot = value => {
+    assert(path.isAbsolute(value), 'Included build root must be absolute');
+    const absolute = path.resolve(value), canonicalRoot = fs.realpathSync(absolute);
+    assert(canonicalRoot === repository || canonicalRoot.startsWith(repository + path.sep), 'Included build escapes the repository');
+    const checked = absolute === repository || absolute.startsWith(repository + path.sep) ? absolute : canonicalRoot;
+    for(let cursor=checked;cursor!==repository;cursor=path.dirname(cursor))
+      assert(!fs.lstatSync(cursor).isSymbolicLink(), 'Included build root contains a symbolic link');
+    return canonicalRoot;
+  };
+  const selected = safeRoot(selectedRoot);
+  const byRoot = new Map();
+  for(const report of reports) {
+    const root = safeRoot(report.root);
+    assert(!byRoot.has(root), 'Duplicate build graph identity');
+    byRoot.set(root,report);
+  }
+  assert(byRoot.has(selected), 'Selected build graph is missing');
+  const ids = new Map([[selected,':']]), queue = [selected];
+  while(queue.length) {
+    const parent = queue.shift(), report = byRoot.get(parent);
+    if(!report) continue;
+    for(const include of report.includes) {
+      assert(include && typeof include.name === 'string' && /^[A-Za-z0-9_.-]+$/.test(include.name), 'Invalid included build alias');
+      const child = safeRoot(include.root), id = ids.get(parent) === ':' ? `:${include.name}` : `${ids.get(parent)}:${include.name}`;
+      assert(!ids.has(child) || ids.get(child) === id, 'Ambiguous included build identity');
+      if(!ids.has(child)) {ids.set(child,id);queue.push(child);}
+    }
+  }
+  assert([...byRoot.keys()].every(root => ids.has(root)), 'Unregistered build graph output');
+  const qualified = (root, local) => {
+    assert(taskPath(local) && ids.has(root), 'Unknown graph task identity');
+    const buildId = ids.get(root);
+    return buildId === ':' ? local : buildId + local;
+  };
+  const composite = reports.length > 1 || reports.some(report => report.nodes.some(node =>
+    [...(node.dependencyRefs??[]),...(node.finalizerRefs??[])].some(ref => safeRoot(ref.root) !== selected)));
+  const nodes = reports.flatMap(report => {
+    const owner = safeRoot(report.root), buildId = ids.get(owner);
+    return report.nodes.map(node => {
+      assert(taskPath(node.task) && Array.isArray(node.dependencies) && Array.isArray(node.finalizers), 'Malformed task graph node');
+      const mapped = (refs, legacy) => {
+        assert(Array.isArray(refs) && refs.length === legacy.length &&
+          refs.every(ref => ref && taskPath(ref.task) && typeof ref.root === 'string'), 'Missing graph dependency identity');
+        assert(canonical(refs.map(ref=>ref.task).sort()) === canonical([...legacy].sort()), 'Graph dependency identity differs from task graph');
+        return refs.map(ref=>qualified(safeRoot(ref.root),ref.task)).sort();
+      };
+      const {dependencyRefs,finalizerRefs,...rest} = node;
+      const relativeRoot = root => path.relative(repository,root).split(path.sep).join('/') || '.';
+      const refs = source => source.map(ref=>({buildRoot:relativeRoot(safeRoot(ref.root)),task:ref.task}));
+      return {...rest,task:qualified(owner,node.task),dependencies:mapped(dependencyRefs,node.dependencies),
+        finalizers:mapped(finalizerRefs,node.finalizers),...(composite?{buildId,localTask:node.task,
+          buildRoot:relativeRoot(owner),dependencyRefs:refs(dependencyRefs),finalizerRefs:refs(finalizerRefs)}:{})};
+    });
+  }).sort((a,b)=>a.task.localeCompare(b.task));
+  assert(new Set(nodes.map(node=>node.task)).size === nodes.length, 'Duplicate qualified graph task');
+  return {version:composite?2:1,root:selected,nodes};
 }
 function analyze(root, entries, options = {}) {
   root = fs.realpathSync(root);
@@ -103,15 +194,16 @@ function analyze(root, entries, options = {}) {
   assert(Number.isInteger(timeout) && timeout >= 1000 && timeout <= 300000, 'Analysis timeout outside budget');
   const started = Date.now();
   const supervised = cp.spawnSync(process.execPath, [path.join(__dirname,'build-analysis-process.cjs'), JSON.stringify({
-    executable:path.join(root,'gradlew'),args:[...entries,...args,'--dry-run','--no-configuration-cache','--no-daemon','--console=plain','--init-script',path.join(__dirname,'build-graph.init.gradle')],cwd:root,timeoutMs:timeout})],
-    {cwd:root,encoding:'utf8',timeout:timeout+15000,maxBuffer:20*1024*1024});
+    executable:path.join(root,'gradlew'),args:[...entries,...args,'--dry-run','--no-configuration-cache','--no-daemon','--console=plain','--init-script',path.join(__dirname,'build-graph.init.gradle')],cwd:root,timeoutMs:timeout,
+    parentPid:process.pid,cancelFile:options.cancelFile??null})],
+    {cwd:root,env:options.environment??process.env,encoding:'utf8',timeout:timeout+15000,maxBuffer:20*1024*1024});
   const result = supervised.status === 0 ? JSON.parse(supervised.stdout) : {status:null,signal:supervised.signal,error:{message:supervised.error?.message ?? 'Analysis supervisor failed'},stdout:'',stderr:supervised.stderr};
   if(typeof result.error === 'string') result.error={message:result.error};
   const output = (result.stdout ?? '') + (result.stderr ?? '');
   const records = [...output.matchAll(/^ORCHESTRATOR_BUILD_GRAPH=(.+)$/gm)];
   let graph = null, diagnostic = result.error?.message ?? null;
-  try { if(records.length === 1)graph = JSON.parse(records[0][1]); else diagnostic ??= 'Expected exactly one root graph; composite or missing graph is unsupported'; } catch { diagnostic = 'Malformed build graph'; }
-  if(graph && (graph.version !== 1 || graph.root !== fs.realpathSync(root) || !Array.isArray(graph.nodes))) {graph=null;diagnostic='Invalid graph identity';}
+  try { graph=joinBuildGraphs(records,root); } catch(error) { diagnostic ??= error.message || 'Malformed build graph'; }
+  if(graph && (![1,2].includes(graph.version) || graph.root !== fs.realpathSync(root) || !Array.isArray(graph.nodes))) {graph=null;diagnostic='Invalid graph identity';}
   const changed = inputFingerprint(root,entries,args) !== fingerprint;
   const ok = result.status === 0 && !result.error && graph !== null && !changed;
   return {version:1,root:fs.realpathSync(root),entries,args,fingerprint,generatedAt:new Date().toISOString(),durationMs:Date.now()-started,
@@ -119,12 +211,48 @@ function analyze(root, entries, options = {}) {
     nodes:graph?.nodes ?? [],unknown:graph?.nodes.flatMap(n=>n.unknown.map(reason=>({task:n.task,reason}))) ?? [],log:output};
 }
 function suggest(report, {buildRoot='.',stage='focused',variant='',source} = {}) {
-  assert(report.result.ok && report.unknown.length === 0, 'Cannot authorize failed or unknown analysis');
-  const rules=report.nodes.filter(n=>!n.test).map(node=>({id:hash(canonical([report.fingerprint,stage,node.task])).slice(0,24),task:node.task,type:node.type,
-    buildRoot,entryTasks:report.entries,stage,variant,deleteTargets:node.deleteTargets,dependencies:node.dependencies,finalizers:node.finalizers,inputFingerprint:report.fingerprint,source}));
-  validateRules(rules);return {version:1,rules};
+  assert(report.result.ok, 'Cannot authorize failed or unknown analysis');
+  assert(report.unknown.length === 0, 'Cannot authorize unknown build actions: '+
+    report.unknown.slice(0,16).map(item=>`${item.task}: ${item.reason}`).join('; '));
+  const composite=report.nodes.some(node=>node.buildId!==undefined);
+  assert(!composite || report.nodes.every(node=>node.buildId!==undefined),'Mixed composite graph identities');
+  const rules=report.nodes.filter(node=>composite || !node.test).map(node=>({id:hash(canonical([report.fingerprint,stage,node.task])).slice(0,24),task:node.task,type:node.type,
+    buildRoot:composite?node.buildRoot:buildRoot,entryTasks:report.entries,stage,variant,deleteTargets:node.deleteTargets,
+    dependencies:node.dependencies,finalizers:node.finalizers,inputFingerprint:report.fingerprint,source,
+    ...(composite?{buildId:node.buildId,localTask:node.localTask,dependencyRefs:node.dependencyRefs,finalizerRefs:node.finalizerRefs}:{})}));
+  validateRules(rules);return {version:composite?2:1,rules};
 }
-module.exports = {canonical,digest,contained,inputFingerprint,validateRules,readPolicy,checkSnapshot,runtimeRules,analyze,suggest};
+// A diagnostic view only. The graph and policy still need their normal
+// fingerprint, closure and execution checks before any task can run.
+function materialDifferences(report, policy = null) {
+  assert(report && Array.isArray(report.entries) && Array.isArray(report.nodes) &&
+    report.result && typeof report.result.ok === 'boolean', 'Invalid build analysis report');
+  if(policy !== null)validateRules(policy.rules);
+  const differences = [];
+  const add = (code, task, detail) => differences.push({code,task,detail});
+  if(!report.result.ok)add('ANALYSIS_NOT_READY',null,report.result.error ?? 'Build graph analysis did not complete');
+  const rules = policy?.rules ?? [];
+  for(const node of report.nodes) {
+    const matches = rules.filter(rule => rule.task === node.task &&
+      rule.inputFingerprint === report.fingerprint &&
+      (!Object.hasOwn(rule,'buildId') || rule.buildId === node.buildId &&
+        rule.buildRoot === node.buildRoot && rule.localTask === node.localTask) &&
+      canonical([...rule.entryTasks].sort()) === canonical([...report.entries].sort()));
+    if(node.unknown?.length) for(const reason of node.unknown)add('UNKNOWN_ACTION',node.task,String(reason));
+    if(!matches.length && rules.length && !node.test)add('TASK_OUTSIDE_POLICY',node.task,'No exact task closure matches this graph');
+    const approved = matches.some(rule => rule.type === node.type &&
+      canonical(rule.deleteTargets) === canonical(node.deleteTargets));
+    if(!approved && node.deleteTargets?.length)add('DELETE_SCOPE_CHANGE',node.task,
+      'Deletion roots or patterns require an exact reviewed rule');
+    if(!approved && /(?:^|\.)(?:Exec|JavaExec|ExecOperations)(?:$|\.)/.test(node.type))
+      add('EXEC_ACTION_CHANGE',node.task,'Process execution requires a reviewed task graph');
+    if(!approved && (/(?:^|:)(?:publish|upload)(?:[A-Z:]|$)/i.test(node.task) ||
+      /(?:Publish|Upload|Deploy)/.test(node.type)))
+      add('PUBLISH_ACTION_CHANGE',node.task,'Publication requires a reviewed task graph');
+  }
+  return {version:1,status:differences.length?'requiresRevision':rules.length===0?'noReviewedPolicy':'withinReviewedScope',differences};
+}
+module.exports = {canonical,digest,contained,inputFingerprint,validateRules,readPolicy,checkSnapshot,runtimeRules,analyze,suggest,materialDifferences};
 function cacheDirectory(root) {
   const result=cp.spawnSync('git',['-C',root,'rev-parse','--path-format=absolute','--git-path','automation-runtime/build-analysis'],{encoding:'utf8'});
   assert(result.status===0,'Cannot locate build analysis cache');return result.stdout.trim();

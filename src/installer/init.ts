@@ -39,11 +39,14 @@ import {
   INSTALLATION_MANIFEST_RELATIVE_PATH,
   InstallationManifestError,
   applyInstallationPlan,
+  detectInstallationConflicts,
   planInstallationPreparation,
   readInstallationManifest,
   verifyInstallationIntegrity,
   type AppliedInstallation,
   type InstallationFileInput,
+  type InstallationFileConflict,
+  type InstallationConflictReport,
   type InstallationManifest,
   type InstallationPreparationOptions,
   type InstallationPreparationPlan,
@@ -130,6 +133,7 @@ export interface ProjectInitializationOptions
   installedAt?: string;
   opencodeExecutable?: string;
   processRunner?: InitProcessRunner;
+  acceptedConflicts?: readonly InstallationFileConflict[];
 }
 
 export interface ProjectInitializationPlan {
@@ -138,6 +142,21 @@ export interface ProjectInitializationPlan {
   agentsMerge: AgentsConfigMergePlan;
   openCodeConfigMerge: OpenCodeConfigMergePlan;
   installation: InstallationPreparationPlan;
+}
+
+export function previewProjectInitializationConflicts(
+  directory: string,
+  options: ProjectInitializationOptions = {},
+): InstallationConflictReport {
+  const runner = options.processRunner ?? runInitProcess;
+  const resolvedOptions = optionsWithAutomaticGradleVerification(directory, options, runner);
+  const resources = planProjectResourceInputs(directory, resolvedOptions);
+  const agentsMerge = planAgentsConfigMerge(resources.targetDirectory);
+  const openCodeConfigMerge = planOpenCodeConfigMerge(resources.targetDirectory);
+  return detectInstallationConflicts(
+    resources.targetDirectory,
+    mergedInstallationInputs(resources, agentsMerge, openCodeConfigMerge),
+  );
 }
 
 export interface ProjectResourceInputPlan {
@@ -456,6 +475,9 @@ function installationPreparationOptions(
   }
   if (options.preparedAt !== undefined) {
     result.preparedAt = options.preparedAt;
+  }
+  if (options.acceptedConflicts !== undefined) {
+    result.acceptedConflicts = options.acceptedConflicts;
   }
   return result;
 }

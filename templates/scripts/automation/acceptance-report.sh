@@ -24,7 +24,11 @@ review_file="$evidence_dir/review.json"
 [[ "$(jq -er '.decision' "$review_file")" == "APPROVED" ]] || automation_die "latest independent review is not approved"
 red_exit_code="$(jq -er '.exitCode' "$red_file")"
 review_verification_exit_code="$(jq -er '.verificationExitCode' "$review_file")"
-[[ "$red_exit_code" -ne 0 ]] || automation_die "RED evidence does not contain a failing test result"
+if [[ "$(jq -r '.schemaVersion == 10 and .adaptation.taskKind == "preservation"' "$contract")" == "true" ]]; then
+    [[ "$red_exit_code" -eq 0 && "$(jq -er '.exitCodeMeaning' "$red_file")" == "approved-preservation-baseline-pass" ]] || automation_die "preservation baseline evidence is invalid"
+else
+    [[ "$red_exit_code" -ne 0 ]] || automation_die "RED evidence does not contain a failing test result"
+fi
 [[ "$review_verification_exit_code" -eq 0 ]] || automation_die "independent review verification did not pass"
 structured_red=null
 verification_selection=null
@@ -32,6 +36,7 @@ if [[ -f "$evidence_dir/verification-result.json" ]]; then
     verification_selection="$(jq '{testSelection, reusedFrom, phase, state, deferred}' "$evidence_dir/verification-result.json")"
 fi
 inventory_verification=null
+criteria_evidence=null
 if [[ "$(jq -er '.schemaVersion' "$contract")" -ge "4" ]]; then
     automation_run_inventory check "$task_id" >/dev/null
     inventory_verification="$(jq -n \
@@ -45,6 +50,13 @@ if [[ "$(jq -er '.schemaVersion' "$contract")" -ge "4" ]]; then
           green: $green[0].summary, binding: $green[0].binding, runtime: $green[0].runtime, supplementSha256: $green[0].supplementSha256,
           verifiedHead: $green[0].verifiedHead, worktreeSha256: $green[0].worktreeSha256,
           cases: [$green[0].cases[] | {id, taskPath, className, name, classification, intent, allowSkip}] }')"
+fi
+if [[ "$(jq -er '.schemaVersion' "$contract")" == "10" ]]; then
+    node "$AUTOMATION_ROOT/automation/verification/recovery.cjs" --check-impact-readonly review "$contract" "$AUTOMATION_CONFIG" "$AUTOMATION_ROOT" "$evidence_dir" >/dev/null || \
+        automation_die "independent Review verification evidence is invalid"
+    criteria_evidence="$(node "$AUTOMATION_ROOT/automation/verification/criteria-evidence.cjs" \
+        "$contract" "$evidence_dir/green-inventory.json" "$evidence_dir/stage-recovery/verification-review.json")" || \
+        automation_die "acceptance criteria lack applicable execution evidence"
 fi
 if [[ "$(jq -er '.schemaVersion' "$contract")" == "3" ]]; then
     preflight_file="$evidence_dir/test-preflight.json"
@@ -117,6 +129,7 @@ jq -n \
     --argjson originalBranchDrifted "$original_branch_drifted" \
     --argjson allowedPaths "$(jq -c '.allowedPaths' "$contract")" \
     --argjson acceptanceCriteria "$(jq -c '.acceptanceCriteria' "$contract")" \
+    --argjson criteriaEvidence "$criteria_evidence" \
     --argjson nonGoals "$(jq -c '.nonGoals' "$contract")" \
     --argjson targetTests "$(jq -c '.targetTests' "$contract")" \
     --argjson structuredRed "$structured_red" \
@@ -136,6 +149,7 @@ jq -n \
       planningArtifactsCommitPolicy: "withProductChanges",
       allowedPaths: $allowedPaths, diffStat: $diffStat,
       sealedDiffPath: $sealedDiffPath, acceptanceCriteria: $acceptanceCriteria,
+      criteriaEvidence: $criteriaEvidence,
       nonGoals: $nonGoals, targetTests: $targetTests,
       testPolicy: $testPolicy, testPolicyReason: $testPolicyReason,
       deviceTestsRequired: $deviceTestsRequired,

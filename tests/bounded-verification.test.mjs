@@ -57,6 +57,8 @@ test('JVM source edits freeze only approved tests without consumer builds or bas
     assert.deepEqual(plan.testSelection.targets, []);
     assert.deepEqual(plan.targetTests, f.contract.targetTests); assert.deepEqual(plan.cleanTasks, []);
     assert.equal(plan.testSelection.mode, 'selected');
+    assert.equal(plan.entryDecisions.find(entry=>entry.task===':core:test').reason,'approved-behavior-target');
+    assert.equal(plan.entryDecisions.find(entry=>entry.task===':app:testFreeDebugUnitTest').reason,'outside-explicit-approved-envelope');
     assert.equal(f.contract.verification.scope.baseline, undefined);
   } finally { f.cleanup(); }
 });
@@ -138,6 +140,25 @@ test('enabled lint and required device verification must be explicitly approved'
     const plan = selectVerification(f.config, f.contract, f.root, [], true);
     assert.deepEqual(plan.tasks.lintTasks, [':app:lintFreeDebug']);
     assert.deepEqual(plan.tasks.deviceTestTasks, [':app:connectedFreeDebugAndroidTest']);
+  } finally { f.cleanup(); }
+});
+
+test('V10 device-primary scope selects exact device targets without requiring a JVM target', () => {
+  const f = scenario(); try {
+    f.contract.schemaVersion = 10;
+    f.contract.adaptation = { verificationKind: 'device' };
+    f.contract.buildPolicy = {version: 1, buildTaskAllowlistEnabled: false, policySha256: null, rules: []};
+    f.contract.allowedPaths = ['app/src/main/Feature.kt', 'app/src/androidTestFreeDebug/FeatureTest.kt'];
+    f.contract.targetTests = [{ gradleTask: ':app:connectedFreeDebugAndroidTest', filter: 'example.FeatureTest#changed' }];
+    f.contract.deviceTestsRequired = true;
+    f.contract.verification.scope.tasks.deviceTestTasks = [':app:connectedFreeDebugAndroidTest'];
+    const plan = selectVerification(f.config, f.contract, f.root, ['app/src/main/Feature.kt']);
+    assert.deepEqual(plan.targetTests, f.contract.targetTests);
+    assert.deepEqual(plan.tasks.fullUnitTestTasks, []);
+    assert.deepEqual(plan.tasks.deviceTestTasks, [':app:connectedFreeDebugAndroidTest']);
+    assert.equal(plan.entryDecisions.find(entry => entry.task === ':app:connectedFreeDebugAndroidTest').decision, 'selected');
+    f.contract.verification.scope.tasks.deviceTestTasks = [];
+    assert.throws(() => selectVerification(f.config, f.contract, f.root, [], true), /configured device capability|needs explicit device tasks/);
   } finally { f.cleanup(); }
 });
 

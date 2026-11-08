@@ -81,6 +81,10 @@ for ((_step = 0; _step < max_steps; _step++)); do
         automation_info "$task_id has an approved abort request; returning at a safe agent boundary"
         exit 0
     fi
+    if [[ -n "${AUTOMATION_WORKER_TOKEN:-}" ]]; then
+        [[ -n "${OPENCODE_ANDROID_ORCHESTRATOR_QUEUE_CLI:-}" ]] || automation_die "trusted profile bridge is missing"
+        node "$OPENCODE_ANDROID_ORCHESTRATOR_QUEUE_CLI" _profile-recheck "$source_root" >/dev/null
+    fi
     state="$(automation_read_state "$task_id")"
     case "$state" in
         PENDING|CODING)

@@ -1,5 +1,14 @@
 # Local candidate trials
 
+The current adaptation candidate needs a frozen local package before native
+task trials. Save its source HEAD, tarball SHA-256/SHA-512, exact version, and
+one task-specific build/unit-test log per project. Test manual V3 migration in
+a disposable copy first; keep its historical contracts and backup history.
+An independent plugin source review is separate from each business task's
+Review. Local integration and original-installation restoration must be
+checked against the recorded baseline before the trial is closed. Device and
+dedicated UI tasks are outside the current build/unit-test delivery scope.
+
 This workflow is under validation. A passing deterministic fixture is not evidence
 of a successful native-model or real Android project run. Do not publish a trial
 artifact until its separate release checks and authorization are complete.

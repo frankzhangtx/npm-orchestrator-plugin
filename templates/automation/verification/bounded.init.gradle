@@ -11,21 +11,35 @@ def allowedTests = new JsonSlurper().parseText(requestProperty('orchestrator.all
 def allowedClean = new JsonSlurper().parseText(requestProperty('orchestrator.allowedClean')) as Set
 def requestedVerification = new JsonSlurper().parseText(requestProperty('orchestrator.requestedVerification')) as Set
 def knownVerification = new JsonSlurper().parseText(requestProperty('orchestrator.knownVerification')) as Set
+def identityText = gradle.startParameter.systemPropertiesArgs['orchestrator.buildIdentities']
+def buildIdentities = identityText == null ? null : new JsonSlurper().parseText(identityText)
+def qualified = { task ->
+    if (buildIdentities == null) return task.path
+    def owner = task.project.rootProject.projectDir.canonicalPath
+    if (!buildIdentities.containsKey(owner)) throw new GradleException('Unregistered verification task build identity: ' + owner)
+    def buildId = buildIdentities[owner]
+    return buildId == ':' ? task.path : buildId + task.path
+}
 def buildMode = gradle.startParameter.systemPropertiesArgs['orchestrator.buildMode'] ?: 'legacyStrict'
 if (!(buildMode in ['legacyStrict', 'compatible', 'allowlist'])) throw new GradleException('Invalid build policy mode')
 gradle.taskGraph.whenReady { graph ->
+    def currentBuildRoot = gradle.rootProject.projectDir.canonicalPath
+    if (buildIdentities != null && !buildIdentities.containsKey(currentBuildRoot)) {
+        throw new GradleException('Unregistered verification build identity: ' + currentBuildRoot)
+    }
     if (gradle.startParameter.rerunTasks) {
         throw new GradleException('Bounded verification forbids --rerun-tasks')
     }
     graph.allTasks.each { task ->
-        if (buildMode == 'legacyStrict' && knownVerification.contains(task.path) && !requestedVerification.contains(task.path)) {
-            throw new GradleException('Verification task exceeds approved scope: ' + task.path)
+        def taskIdentity = qualified(task)
+        if (buildMode == 'legacyStrict' && knownVerification.contains(taskIdentity) && !requestedVerification.contains(taskIdentity)) {
+            throw new GradleException('Verification task exceeds approved scope: ' + taskIdentity)
         }
-        if (task instanceof Test && !allowedTests.contains(task.path)) {
-            throw new GradleException('Test task exceeds approved verification scope: ' + task.path)
+        if (task instanceof Test && !allowedTests.contains(taskIdentity)) {
+            throw new GradleException('Test task exceeds approved verification scope: ' + taskIdentity)
         }
-        if (buildMode == 'legacyStrict' && (task instanceof Delete || task.name.startsWith('clean')) && !allowedClean.contains(task.path)) {
-            throw new GradleException('Cleanup requires explicit approval: ' + task.path)
+        if (buildMode == 'legacyStrict' && (task instanceof Delete || task.name.startsWith('clean')) && !allowedClean.contains(taskIdentity)) {
+            throw new GradleException('Cleanup requires explicit approval: ' + taskIdentity)
         }
     }
 }

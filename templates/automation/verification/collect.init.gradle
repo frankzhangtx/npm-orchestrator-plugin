@@ -94,7 +94,12 @@ gradle.taskGraph.whenReady { graph ->
             void beforeTest(TestDescriptor descriptor) {}
             void afterTest(TestDescriptor descriptor, TestResult result) {
                 def failures = result.exceptions.collect { failure ->
-                    [type: failure.class.name, message: failure.message ?: '', stack: failure.stackTrace.collect { it.toString() }]
+                    // Gradle may serialize JUnit Platform failures as PlaceholderAssertionError.
+                    // The placeholder retains the original exception class name from this run.
+                    def originalType = failure.class.name.startsWith('org.gradle.internal.serialize.Placeholder') &&
+                        failure.metaClass.respondsTo(failure, 'getExceptionClassName') ? failure.getExceptionClassName() : null
+                    [type: originalType instanceof String && originalType ? originalType : failure.class.name,
+                        message: failure.message ?: '', stack: failure.stackTrace.collect { it.toString() }]
                 }
                 append([kind: 'case', taskPath: path, className: descriptor.className ?: '',
                     name: descriptor.name ?: '', displayName: descriptor.displayName,

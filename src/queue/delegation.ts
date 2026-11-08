@@ -1,3 +1,4 @@
+import { buildPolicyVersion } from "./contract-protocol.js";
 import { continuityVersion } from "./contract-protocol.js";
 import type { Draft, DraftInput, QueueDocument } from "./queue.js";
 import { invariant, sha256 } from "./storage.js";
@@ -96,7 +97,7 @@ export function checkDelegatedDraft(record: DelegationRecord, input: DraftInput,
     modelContinuation: c.modelContinuation, maxFixLoops: c.maxFixLoops, deviceTestsRequired: c.deviceTestsRequired,
     verificationScope: v.scope ?? null, maxPreparationFixes: v.maxPreparationFixes, inventory: v.inventory };
   for (const key of policyKeys) invariant(canonical(actual[key as keyof typeof actual]) === canonical(g.policies[key]), `Delegated policy changed: ${key}`);
-  invariant(c.schemaVersion === 9 ? Object.hasOwn(g.policies, "buildPolicy") && canonical(c.buildPolicy) === canonical(g.policies.buildPolicy) : !Object.hasOwn(g.policies, "buildPolicy"), "Delegated build policy changed or missing");
+  invariant(buildPolicyVersion(c.schemaVersion) ? Object.hasOwn(g.policies, "buildPolicy") && canonical(c.buildPolicy) === canonical(g.policies.buildPolicy) : !Object.hasOwn(g.policies, "buildPolicy"), "Delegated build policy changed or missing");
   invariant(canonical(c.revisionPolicy) === canonical(g.policies.revisionPolicy), "Delegated revision policy changed");
   invariant(canonical(v.compatibility) === canonical(g.policies.compatibility), "Delegated compatibility policy changed");
   invariant(!v.supplementalTests, "Delegation does not authorize supplemental test revisions");

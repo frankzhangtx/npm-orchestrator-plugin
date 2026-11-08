@@ -3,5 +3,7 @@ import {createRequire} from 'node:module';
 const protocol=createRequire(import.meta.url)('../../templates/automation/verification/contract-protocol.cjs') as {
   inventoryVersion(version:unknown): boolean;
   continuityVersion(version:unknown): boolean;
+  buildPolicyVersion(version:unknown): boolean;
+  adaptationVersion(version:unknown): boolean;
 };
-export const {inventoryVersion,continuityVersion}=protocol;
+export const {inventoryVersion,continuityVersion,buildPolicyVersion,adaptationVersion}=protocol;

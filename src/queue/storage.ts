@@ -40,7 +40,15 @@ export function safePath(root: string, path: string): string {
   const target = resolve(root, path);
   invariant(target.startsWith(`${resolve(root)}${sep}`), "Path escapes the repository");
   for (let cursor = target; cursor !== resolve(root); cursor = dirname(cursor)) {
-    if (existsSync(cursor)) invariant(!lstatSync(cursor).isSymbolicLink(), `Symbolic link is not allowed: ${cursor}`);
+    // A queue lock may be released between checking a path and inspecting it.
+    // Missing components are safe here; an existing symlink is not.
+    let stat;
+    try { stat = lstatSync(cursor); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    invariant(!stat.isSymbolicLink(), `Symbolic link is not allowed: ${cursor}`);
   }
   return target;
 }

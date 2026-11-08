@@ -29,10 +29,10 @@ automation_acquire_run_lock "$task_id"
 trap 'automation_release_run_lock' EXIT
 
 [[ "$(automation_read_state "$task_id")" == "BLOCKED" ]] || automation_die "$task_id is not BLOCKED"
+automation_recheck_project_profile "$task_id"
 
 task_root="$(automation_workspace_task_root "$workspace_file")"
 workspace_strategy="$(automation_workspace_strategy "$workspace_file")"
-source_root="$(jq -er '.sourceRoot' "$workspace_file")"
 source_root="$(jq -er '.sourceRoot' "$workspace_file")"
 task_branch="$(jq -er '.taskBranch' "$workspace_file")"
 baseline_head="$(jq -er '.baselineHead' "$workspace_file")"
@@ -51,7 +51,27 @@ source_root="$(cd "$source_root" && pwd -P)"
 [[ "$(jq -er '.head' "$ready_file")" == "$baseline_head" ]] || automation_die "ready evidence does not match the baseline"
 [[ "$(jq -er '.codingCycle // 0' "$ready_file")" == "$coding_cycle" ]] || automation_die "ready evidence belongs to a different coding cycle"
 
-if ! jq -es -e '
+supervised_review_stop=false
+if jq -e '.updatedBy == "worker-supervisor" and .note == "Worker exited without a durable outcome; all owned processes exited; candidate retained"' "$state_file" >/dev/null &&
+   jq -es -e '(.[-1].from == "READY_FOR_REVIEW" and .[-1].to == "REVIEWING" and .[-1].actor == "orchestrator") or
+              (.[-1].from == "CODING" and .[-1].to == "READY_FOR_REVIEW" and .[-1].actor == "quality-gate")' "$transitions_file" >/dev/null; then
+    stopped_run_id="$(jq -er --arg task "$task_id" '
+        . as $document
+        | ($document.items[] | select(.taskId == $task) | .key) as $key
+        | [$document.runs[] | select(.key == $key)] | last
+        | select(.outcome.state == "BLOCKED" and
+                 .supervision.state == "EXITED" and
+                 .supervision.stage == "review" and
+                 .supervision.stopReason == "Worker exited without a durable outcome")
+        | .id' "$AUTOMATION_RUNTIME_ROOT/inbox/queue.json" 2>/dev/null || true)"
+    if [[ -n "$stopped_run_id" && -f "$evidence_dir/worker-stop-$stopped_run_id.json" ]] &&
+       jq -e '.state == "EXITED" and .stage == "review" and .stopReason == "Worker exited without a durable outcome"' \
+          "$evidence_dir/worker-stop-$stopped_run_id.json" >/dev/null; then
+        supervised_review_stop=true
+    fi
+fi
+
+if [[ "$supervised_review_stop" != true ]] && ! jq -es -e '
     ([to_entries[] |
       select(.value.from == "REVIEWING" and
              .value.to == "BLOCKED" and

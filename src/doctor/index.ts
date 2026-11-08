@@ -15,6 +15,8 @@ import {
 } from "../installer/android-project.js";
 import { installationDoctorChecks } from "./installation.js";
 import { androidSdkCandidate } from "../config/android-sdk.js";
+import { inspectProjectProfile } from "../adaptation/index.js";
+import type { ProjectProfile } from "../adaptation/types.js";
 
 export {
   EXPECTED_MANAGED_FILE_COUNT,
@@ -34,6 +36,7 @@ export interface DoctorCheck {
 export interface DoctorReport {
   ok: boolean;
   checks: readonly DoctorCheck[];
+  projectProfile?: ProjectProfile;
 }
 
 export interface CommandResult {
@@ -46,6 +49,7 @@ export interface CommandResult {
 export type CommandRunner = (
   executable: string,
   args: readonly string[],
+  environment?: Readonly<Record<string, string | undefined>>,
 ) => CommandResult;
 
 export interface DoctorOptions {
@@ -60,13 +64,15 @@ export interface DoctorOptions {
   buildEntries?: string[];
   analyzeBuild?: boolean;
   buildAnalysisTimeoutMs?: number;
+  profileLevel?: "static" | "configuration" | "graph";
 }
 
-export const runCommand: CommandRunner = (executable, args) => {
+export const runCommand: CommandRunner = (executable, args, environment) => {
   const result = spawnSync(executable, [...args], {
     encoding: "utf8",
     shell: false,
     timeout: 10_000,
+    ...(environment === undefined ? {} : { env: { ...process.env, ...environment } }),
   });
 
   return {
@@ -116,7 +122,7 @@ export function inspectRequiredCommands(
   ];
 
   return prerequisites.map<DoctorCheck>(([id, label, executable, args]) => {
-    const result = runner(executable, args);
+    const result = runner(executable, args, options.environment);
     const passed = result.error === null && result.status === 0;
     const versionLine = `${result.stdout}\n${result.stderr}`
       .split(/\r?\n/)
@@ -197,7 +203,7 @@ export function inspectOpenCode(
 ): DoctorCheck {
   const executable = options.opencodeExecutable ?? "opencode";
   const runner = options.runCommand ?? runCommand;
-  const result = runner(executable, ["--version"]);
+  const result = runner(executable, ["--version"], options.environment);
 
   if (result.error !== null) {
     return {
@@ -267,7 +273,16 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
         const shared = createRequire(import.meta.url)("../../templates/automation/verification/project.cjs") as {
           inspectBuildRuntime(root: string, runner?: CommandRunner): { gradleVersion: string; javaVersion: string; javaHome: string };
         };
-        const runtime = shared.inspectBuildRuntime(sdkTarget, options.runCommand);
+        const runtimeRunner = options.runCommand
+          ? ((executable: string, args: readonly string[]) => options.runCommand!(executable, args, options.environment))
+          : options.environment === undefined ? undefined
+          : ((executable: string, args: readonly string[]) => {
+              const result = spawnSync(executable, [...args], { cwd: sdkTarget, encoding: "utf8", shell: false,
+                timeout: 180_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, ...options.environment } });
+              return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "",
+                error: result.error?.message ?? null };
+            });
+        const runtime = shared.inspectBuildRuntime(sdkTarget, runtimeRunner);
         checks.push({ id: "gradle-runtime", label: "Actual Gradle build JVM", status: "pass",
           summary: `Gradle ${runtime.gradleVersion} configures with Java ${runtime.javaVersion}.`, details: [runtime.javaHome] });
       } catch (error) {
@@ -296,9 +311,16 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
     }
   }
 
+  const projectProfile = options.profileLevel === undefined ? undefined : inspectProjectProfile({
+    targetDirectory: options.targetDirectory ?? resolvedTarget, level: options.profileLevel,
+    ...(options.buildEntries === undefined ? {} : { entries: options.buildEntries }),
+    ...(options.environment === undefined ? {} : { environment: options.environment }),
+    ...(options.buildAnalysisTimeoutMs === undefined ? {} : { timeoutMs: options.buildAnalysisTimeoutMs }),
+  });
   return {
     ok: checks.every((check) => check.status !== "fail"),
     checks,
+    ...(projectProfile === undefined ? {} : { projectProfile }),
   };
 }
 
@@ -386,6 +408,12 @@ export function formatDoctorReport(report: DoctorReport): string {
     for (const detail of check.details) {
       lines.push(`  ${detail}`);
     }
+  }
+
+  if (report.projectProfile) {
+    const profile = report.projectProfile;
+    lines.push(`[PROFILE] Project readiness: ${profile.status}; evidence: ${profile.evidenceLevel}; installation: ${profile.installation.health}.`);
+    for (const finding of profile.diagnostics) lines.push(`  ${finding.code}: ${finding.summary}`);
   }
 
   lines.push("", `Result: ${report.ok ? "OK" : "FAILED"}`);

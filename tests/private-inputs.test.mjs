@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {chmodSync,mkdtempSync,mkdirSync,rmSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import test from 'node:test';
+import {projectInputBinding} from '../dist/adaptation/fingerprint.js';
+
+test('declared private values never enter a public fallback fingerprint when its HMAC key is unavailable',()=>{
+  const root=mkdtempSync(join(tmpdir(),'private-input-binding-'));
+  try {
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    mkdirSync(join(root,'automation'));mkdirSync(join(root,'private'));
+    writeFileSync(join(root,'settings.gradle'),"include ':app'\n");
+    writeFileSync(join(root,'automation/project-inputs.json'),JSON.stringify({version:1,
+      files:['private/secret.txt'],environmentKeys:['ORCHESTRATOR_PRIVATE_TOKEN']}));
+    writeFileSync(join(root,'private/secret.txt'),'secret-file-one\n');
+    mkdirSync(join(root,'.git/automation-runtime'));
+    chmodSync(join(root,'.git/automation-runtime'),0o777);
+    const bind=token=>projectInputBinding({gitRoot:root,buildRoot:root,
+      environment:{ORCHESTRATOR_PRIVATE_TOKEN:token}});
+    const first=bind('secret-token-one');
+    assert(first.unknownInputs.includes('fingerprint-key-unavailable'));
+    assert(first.unknownInputs.includes('private-input-binding-unavailable'));
+    assert.equal(first.complete,false);
+    assert.equal(first.sha256,bind('secret-token-two').sha256);
+    assert.equal(JSON.stringify(first).includes('secret-token-one'),false);
+    assert.equal(JSON.stringify(first).includes('secret-file-one'),false);
+    writeFileSync(join(root,'private/secret.txt'),'secret-file-two\n');
+    assert.equal(first.sha256,bind('secret-token-one').sha256);
+    const keyed=token=>projectInputBinding({gitRoot:root,buildRoot:root,
+      environment:{ORCHESTRATOR_PRIVATE_TOKEN:token},fingerprintKey:'k'.repeat(64)});
+    assert.notEqual(keyed('secret-token-one').sha256,keyed('secret-token-two').sha256);
+    const beforeFile=keyed('secret-token-one').sha256;
+    writeFileSync(join(root,'private/secret.txt'),'secret-file-three\n');
+    assert.notEqual(keyed('secret-token-one').sha256,beforeFile);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('literal Gradle files collections bind external library bytes without exposing their paths',()=>{
+  const base=mkdtempSync(join(tmpdir(),'external-gradle-input-'));
+  const root=join(base,'project'),external=join(base,'private-library.jar');
+  try {
+    mkdirSync(root);
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    writeFileSync(join(root,'settings.gradle'),"rootProject.name='external-input'\n");
+    writeFileSync(external,'library-one');
+    writeFileSync(join(root,'build.gradle'),`dependencies { testImplementation files(${JSON.stringify(external)}) }\n`);
+    const binding=()=>projectInputBinding({gitRoot:root,buildRoot:root,environment:{},fingerprintKey:'k'.repeat(64)});
+    const first=binding();
+    assert.equal(first.complete,true,JSON.stringify(first.unknownInputs));
+    assert(first.files.some(file=>file.startsWith('external-file:')));
+    assert.equal(JSON.stringify(first).includes(external),false);
+    assert.equal(JSON.stringify(first).includes('library-one'),false);
+    writeFileSync(external,'library-two');
+    assert.notEqual(binding().sha256,first.sha256);
+    writeFileSync(join(root,'build.gradle'),`dependencies { testImplementation file(${JSON.stringify(external)}) }\n`);
+    const single=binding();
+    assert.equal(single.complete,true,JSON.stringify(single.unknownInputs));
+    assert(single.files.some(file=>file.startsWith('external-file:')));
+    assert.equal(JSON.stringify(single).includes(external),false);
+    writeFileSync(external,'library-three');
+    assert.notEqual(binding().sha256,single.sha256);
+    writeFileSync(join(root,'build.gradle'),"dependencies { testImplementation files(provider { externalJar }) }\n");
+    assert(binding().unknownInputs.includes('dynamic-file-collection:build.gradle'));
+  }finally{rmSync(base,{recursive:true,force:true});}
+});
+
+test('dependency file trees bind added library bytes and reject dynamic directories',()=>{
+  const base=mkdtempSync(join(tmpdir(),'dependency-file-tree-'));
+  const root=join(base,'project'),libraries=join(base,'private-libraries');
+  try {
+    mkdirSync(root);mkdirSync(libraries);
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    writeFileSync(join(root,'settings.gradle'),"rootProject.name='tree-input'\n");
+    writeFileSync(join(root,'build.gradle'),`dependencies { implementation fileTree(dir: ${JSON.stringify(libraries)}, include: ['*.jar']) }\n`);
+    const binding=()=>projectInputBinding({gitRoot:root,buildRoot:root,environment:{},fingerprintKey:'k'.repeat(64)});
+    const empty=binding();
+    assert.equal(empty.complete,true,JSON.stringify(empty.unknownInputs));
+    writeFileSync(join(libraries,'library.jar'),'first-library');
+    const first=binding();
+    assert.notEqual(first.sha256,empty.sha256);
+    assert(first.files.some(file=>file.startsWith('external-file:')));
+    assert.equal(JSON.stringify(first).includes(libraries),false);
+    writeFileSync(join(libraries,'library.jar'),'second-library');
+    assert.notEqual(binding().sha256,first.sha256);
+    writeFileSync(join(root,'build.gradle'),"dependencies { implementation fileTree(dir: System.getenv('LIB_DIR'), include: ['*.jar']) }\n");
+    assert(binding().unknownInputs.includes('dynamic-dependency-file-tree:build.gradle'));
+    writeFileSync(join(root,'build.gradle'),"tasks.register('cleanMaps', Delete) { delete(fileTree(dir: 'maps', includes: ['*.map'])) }\n");
+    assert.equal(binding().complete,true,JSON.stringify(binding().unknownInputs));
+  }finally{rmSync(base,{recursive:true,force:true});}
+});
+
+test('literal flatDir repositories bind local artifacts and unknown repositories cannot claim complete inputs',()=>{
+  const base=mkdtempSync(join(tmpdir(),'flat-directory-input-'));
+  const root=join(base,'project'),libraries=join(base,'private-libraries');
+  try {
+    mkdirSync(root);mkdirSync(libraries);
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    writeFileSync(join(root,'settings.gradle'),"rootProject.name='flat-directory-input'\n");
+    writeFileSync(join(root,'build.gradle'),`repositories { flatDir { dirs '${libraries}' } }\n`);
+    const binding=()=>projectInputBinding({gitRoot:root,buildRoot:root,environment:{},fingerprintKey:'k'.repeat(64)});
+    const empty=binding();
+    assert.equal(empty.complete,true,JSON.stringify(empty.unknownInputs));
+    writeFileSync(join(libraries,'library.jar'),'first-library');
+    const first=binding();
+    assert.notEqual(first.sha256,empty.sha256);
+    assert.equal(JSON.stringify(first).includes(libraries),false);
+    writeFileSync(join(libraries,'library.jar'),'second-library');
+    assert.notEqual(binding().sha256,first.sha256);
+    const outside=join(base,'outside.jar');
+    writeFileSync(outside,'unbound-library');
+    symlinkSync(outside,join(libraries,'linked.jar'));
+    assert(binding().unknownInputs.includes('unsafe-flat-directory:build.gradle'));
+    unlinkSync(join(libraries,'linked.jar'));
+    writeFileSync(join(root,'build.gradle'),"repositories { flatDir { dirs localLibraryPath } }\n");
+    assert(binding().unknownInputs.includes('dynamic-flat-directory:build.gradle'));
+    writeFileSync(join(root,'build.gradle'),"repositories { mavenLocal() }\n");
+    assert(binding().unknownInputs.includes('unbound-maven-local:build.gradle'));
+  }finally{rmSync(base,{recursive:true,force:true});}
+});
+
+test('a configured plugin artifact is reread before an approved profile can be reused',()=>{
+  const base=mkdtempSync(join(tmpdir(),'plugin-artifact-input-'));
+  const root=join(base,'project'),artifact=join(base,'plugin.jar');
+  try {
+    mkdirSync(root);
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    writeFileSync(join(root,'settings.gradle'),"rootProject.name='plugin-input'\n");
+    writeFileSync(artifact,'plugin-one');
+    const plugin={project:':',id:'com.android.library',implementation:'test.Plugin',version:'1',
+      artifactSha256:createHash('sha256').update('plugin-one').digest('hex'),artifactPath:artifact};
+    const runtime={version:1,gradleVersion:'9.4.1',javaVersion:'21',javaHome:'/tmp/java',javaVendor:'test',
+      plugins:[plugin],tests:[]};
+    const binding=()=>projectInputBinding({gitRoot:root,buildRoot:root,environment:{},
+      fingerprintKey:'k'.repeat(64),runtime});
+    const first=binding();
+    assert.equal(first.complete,true,JSON.stringify(first.unknownInputs));
+    assert(first.files.includes('plugin-artifact:::com.android.library'));
+    assert.equal(JSON.stringify(first).includes(artifact),false);
+    writeFileSync(artifact,'plugin-two');
+    const changed=binding();
+    assert(changed.unknownInputs.includes('plugin-artifact-changed:com.android.library'));
+    assert.notEqual(changed.sha256,first.sha256);
+    delete plugin.artifactPath;
+    assert(binding().unknownInputs.includes('plugin-artifact-path-unavailable:com.android.library'));
+  }finally{rmSync(base,{recursive:true,force:true});}
+});
+
+test('literal Gradle environment reads bind excluded private keys while dynamic reads stay unknown',()=>{
+  const root=mkdtempSync(join(tmpdir(),'gradle-environment-input-'));
+  try {
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    writeFileSync(join(root,'settings.gradle'),"rootProject.name='environment-input'\n");
+    writeFileSync(join(root,'build.gradle'),"def token = System.getenv('ORCHESTRATOR_PRIVATE_TOKEN')\n");
+    const binding=value=>projectInputBinding({gitRoot:root,buildRoot:root,
+      environment:{ORCHESTRATOR_PRIVATE_TOKEN:value},fingerprintKey:'k'.repeat(64)});
+    const first=binding('first-secret');
+    assert.equal(first.complete,true,JSON.stringify(first.unknownInputs));
+    assert(first.environmentKeys.includes('ORCHESTRATOR_PRIVATE_TOKEN'));
+    assert.notEqual(first.sha256,binding('second-secret').sha256);
+    assert.equal(JSON.stringify(first).includes('first-secret'),false);
+    writeFileSync(join(root,'build.gradle'),"def token = System.getenv(propertyName)\n");
+    assert(binding('first-secret').unknownInputs.includes('dynamic-environment-read:build.gradle'));
+    writeFileSync(join(root,'build.gradle'),"def value = System.getProperty('private.repo')\n");
+    assert(binding('first-secret').unknownInputs.includes('unbound-system-property:build.gradle'));
+  }finally{rmSync(root,{recursive:true,force:true});}
+});

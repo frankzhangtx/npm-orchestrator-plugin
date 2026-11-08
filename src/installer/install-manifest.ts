@@ -157,6 +157,7 @@ export interface InstallationManifest {
 export interface InstallationPreparationOptions {
   installationId?: string;
   preparedAt?: string;
+  acceptedConflicts?: readonly InstallationFileConflict[];
 }
 
 export interface PlannedInstallationFile {
@@ -608,6 +609,16 @@ function assertNoInstallationConflicts(
         `desired ${conflict.desiredSha256}, ${formatMode(conflict.desiredMode)})`,
     ),
   );
+}
+
+function sameReviewedConflict(
+  expected: InstallationFileConflict,
+  supplied: InstallationFileConflict | undefined,
+): boolean {
+  if (supplied === undefined || supplied === null || typeof supplied !== "object") return false;
+  const keys = Object.keys(expected) as Array<keyof InstallationFileConflict>;
+  return Object.keys(supplied).length === keys.length &&
+    keys.every((key) => Object.hasOwn(supplied, key) && supplied[key] === expected[key]);
 }
 
 function snapshotsMatch(
@@ -1167,7 +1178,22 @@ export function planInstallationPreparation(
 ): InstallationPreparationPlan {
   const targetDirectory = resolveTargetDirectory(directory);
   const analyzedFiles = analyzeInstallationInputs(targetDirectory, inputs);
-  assertNoInstallationConflicts(installationConflicts(analyzedFiles));
+  const conflicts = installationConflicts(analyzedFiles);
+  const accepted = options.acceptedConflicts ?? [];
+  const acceptedByPath = new Map(accepted.map((conflict) => [conflict.path, conflict]));
+  if (acceptedByPath.size !== accepted.length || accepted.length !== conflicts.length) {
+    assertNoInstallationConflicts(conflicts);
+    throw new InstallationManifestError(
+      "FILE_CONFLICT",
+      "Accepted conflicts do not match the current installation conflicts.",
+    );
+  }
+  for (const conflict of conflicts) {
+    const approval = acceptedByPath.get(conflict.path);
+    if (!sameReviewedConflict(conflict, approval)) {
+      assertNoInstallationConflicts([conflict]);
+    }
+  }
 
   const preparedAt = validateTimestamp(
     options.preparedAt ?? new Date().toISOString(),

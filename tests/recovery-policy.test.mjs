@@ -49,7 +49,9 @@ test("classification distinguishes environment, history, preparation, implementa
     ["red", "Compilation failed. HTTP 429", "", "testPreparation", false],
     ["green", "", "CASE_EXPECTATION_MISMATCH", "implementation", false],
     ["baseline-full", "unknown agent exited 7", "", "unknown", false],
-    ["baseline-inventory", "", "INCOMPLETE_COLLECTION", "unknown", false],
+    ["baseline-inventory", "", "INCOMPLETE_COLLECTION", "testPreparation", false],
+    ["red", "Could not start Gradle Test Executor 1; There were failing tests", "", "testPreparation", false],
+    ["green", "Failed to initialize test runner; There were failing tests", "", "testPreparation", false],
     ["baseline-full", "HTTP 429", "EVIDENCE_CHANGED", "integrity", false],
   ]) {
     const failure = classifyFailure({ phase, log, reasonCode, exitCode: 1 });

@@ -39,7 +39,7 @@ function selectBoundedVerification(config, contract, changedPaths, baseline, hel
     const scope = validateBoundedScope(contract.verification.scope);
     validateTargets(contract.targetTests, "targetTests", false);
     const { matchesPath } = require("./contract.cjs");
-    const { concreteBuilds, sourceMatchesVariant } = helpers;
+    const { concreteBuilds, sourceMatchesVariant, explainEntryDecisions } = helpers;
     const model = config.androidProject.capabilities;
     const selected = new Map(), selectedVariants = {}, reasons = [];
     const explicit = [];
@@ -54,7 +54,10 @@ function selectBoundedVerification(config, contract, changedPaths, baseline, hel
         if (!explicit.some(item => item.task.path === taskPath)) explicit.push(entry);
         return entry;
     };
-    for (const target of [...contract.targetTests, ...scope.regressionTests]) resolveTask(target.gradleTask, "unit", "focusedTestTasks");
+    const devicePrimary = require("./contract-protocol.cjs").adaptationVersion(contract.schemaVersion) &&
+        contract.adaptation?.verificationKind === "device";
+    for (const target of [...contract.targetTests, ...scope.regressionTests])
+        resolveTask(target.gradleTask, devicePrimary ? "device" : "unit", devicePrimary ? "deviceTestTasks" : "focusedTestTasks");
     for (const [group, kind] of Object.entries(taskGroups)) for (const task of scope.tasks[group]) resolveTask(task, kind, group);
     if (scope.tasks.lintTasks.length && !config.lintEnabled) fail("lint tasks require lintEnabled=true");
     if (scope.tasks.deviceTestTasks.length && !contract.deviceTestsRequired) fail("device tasks require deviceTestsRequired=true");
@@ -124,12 +127,14 @@ function selectBoundedVerification(config, contract, changedPaths, baseline, hel
         if (group && evidence.references.some(task => !scope.tasks[group].includes(task)))
             fail(`criterion evidence references a task outside the explicit ${group} envelope`);
     }
-    return { ...(contract.schemaVersion === 9 ? { buildPolicy: contract.buildPolicy, auxiliaryBuildMode: require("./contract-protocol.cjs").buildMode(contract) } : {}), version: 3, mode: "bounded", baseline, scopePolicy: scope, changedPaths: paths,
+    const plan = { ...(require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) ? { buildPolicy: contract.buildPolicy, auxiliaryBuildMode: require("./contract-protocol.cjs").buildMode(contract) } : {}), version: 3, mode: "bounded", baseline, scopePolicy: scope, changedPaths: paths,
         targetTests: contract.targetTests.map(target => ({ ...target })),
         cleanTasks: scope.buildMode === "clean" ? require("./bounded-execution.cjs").cleanTasks(contract) : [],
         affectedModules: [...selected.keys()].sort(), selectedVariants, reasons, buildDependencies: [...buildDependencies].sort(),
         tasks: { fullUnitTestTasks: [], ...Object.fromEntries(Object.entries(scope.tasks).map(([key, values]) => [key, [...values]])) },
         testSelection: { mode: "selected", targets: scope.regressionTests.map(target => ({ ...target })),
             reasons: ["Only the approved regression targets; no module, variant or consumer fallback."], sourceFiles: paths } };
+    if (explainEntryDecisions) plan.entryDecisions = explainEntryDecisions(model, plan, contract.targetTests);
+    return plan;
 }
 module.exports = { validateBoundedScope, selectBoundedVerification, validateTargets };

@@ -1,5 +1,5 @@
 import { prepareRevision, verifyRevisionParent, verifyRevisionSnapshot, type RevisionRequest, type RevisionBinding } from "./revisions.js";
-import { inventoryVersion, continuityVersion } from "./contract-protocol.js";
+import { inventoryVersion, continuityVersion, buildPolicyVersion, adaptationVersion } from "./contract-protocol.js";
 import { assertRestorationScope, pendingRestoration as pendingRestorationForScope } from "../trial/restoration.js";
 import { currentPackageSource, verifyPackageSource, packageRuntimeIdentity } from "../installer/package-source.js";
 import { validateDelegationGrant, delegationRecord, bindDelegationSession, checkDelegatedDraft, sealDelegatedDraft, consumeDelegation,
@@ -21,6 +21,9 @@ import {
   sha256, QueueStorage, type ProcessIdentity,
 } from "./storage.js";
 import { queuePolicy, type QueuePolicy } from "../config/queue-policy.js";
+import { readStoredProjectProfile } from "../adaptation/profile-store.js";
+import { profileFactsSha256 } from "../adaptation/policy.js";
+import { assertProjectProfilePlanningHead, recheckProjectProfileInputs } from "../adaptation/fingerprint.js";
 
 export type WorkspaceStrategy = "inPlaceExclusive" | "isolatedWorktree";
 export type CommitPolicy = "humanApproval" | "autoCommit";
@@ -455,7 +458,7 @@ export class TaskQueue {
     const project = createRequire(import.meta.url)("../../templates/automation/verification/project.cjs");
     const config = planningHead ? this.planningConfiguration(planningHead).config : this.config();
     const protocol = createRequire(import.meta.url)("../../templates/automation/verification/contract-protocol.cjs");
-    if (contract.schemaVersion === 9) invariant((contract.buildPolicy as {buildTaskAllowlistEnabled: boolean}).buildTaskAllowlistEnabled === protocol.configuredBuildMode(config), "New build policy differs from planning configuration; refresh the proposal");
+    if (buildPolicyVersion(contract.schemaVersion)) invariant((contract.buildPolicy as {buildTaskAllowlistEnabled: boolean}).buildTaskAllowlistEnabled === protocol.configuredBuildMode(config), "New build policy differs from planning configuration; refresh the proposal");
     if (protocol.buildMode(contract) === "allowlist") {
       const policy = createRequire(import.meta.url)("../../templates/automation/verification/build-policy.cjs");
       policy.checkSnapshot(contract, this.storage.root);
@@ -470,7 +473,44 @@ export class TaskQueue {
       if (selected.cleanTasks.length) policy.runtimeRules(contract, this.storage.root, buildRoot, selected.cleanTasks, "prepare");
     }
     const preview = project.selectVerification(config, contract, this.storage.root, [], true);
-    if (contract.schemaVersion === 9 && planningHead) preview.testCompatibility = createRequire(import.meta.url)("../../templates/automation/verification/framework-preflight.cjs").inspect(this.storage.root, planningHead, contract, config);
+    if (buildPolicyVersion(contract.schemaVersion) && planningHead) preview.testCompatibility = createRequire(import.meta.url)("../../templates/automation/verification/framework-preflight.cjs").inspect(this.storage.root, planningHead, contract, config);
+    if (adaptationVersion(contract.schemaVersion)) {
+      const analysis = createRequire(import.meta.url)("../../templates/automation/verification/build-policy.cjs") as {
+        cachedAnalysis: (root: string, entries: string[]) => { status: string; report?: unknown };
+        materialDifferences: (report: unknown, policy: unknown) => { status: string;
+          differences: Array<{ code: string; task: string | null; detail: string }> };
+        readPolicy: (root: string) => { policy: unknown };
+      };
+      const buildRoot = project.gradleBuildRoot(config, this.storage.root) as string;
+      const buildPolicy = existsSync(join(this.storage.root, "automation/build-task-policy.json")) ?
+        analysis.readPolicy(this.storage.root).policy : null;
+      const targets = contract.targetTests as Array<{ gradleTask: string; filter: string }>;
+      const scope = (contract.verification as { scope: { regressionTests: Array<{ gradleTask: string; filter: string }> } }).scope;
+      const regressions = scope.regressionTests;
+      const focused = [targets, regressions, regressions.filter(test =>
+        !targets.some(target => target.gradleTask === test.gradleTask && target.filter === test.filter))];
+      const groups = focused.filter(group => group.length).map(group => ({ stage: "focused", entries: group.map(test => test.gradleTask) }))
+        .concat((Object.values(preview.tasks) as string[][]).filter(group => group.length)
+          .map(entries => ({ stage: "build", entries })),
+          preview.cleanTasks.length ? [{ stage: "prepare", entries: preview.cleanTasks as string[] }] : []);
+      const distinct = [...new Map(groups.map(group => {
+        const entries = [...new Set(group.entries)].sort();
+        return [JSON.stringify([group.stage, entries]), { stage: group.stage, entries }];
+      })).values()];
+      invariant(distinct.length <= 32, "Too many verification graph entry groups for a bounded preview");
+      preview.materialDifferences = {
+        authority: "none",
+        stages: distinct.map(group => {
+          const cached = analysis.cachedAnalysis(buildRoot, group.entries);
+          if (cached.status !== "current") return { ...group, analysisStatus: cached.status,
+            status: "analysisUnavailable", differences: [] };
+          const result = analysis.materialDifferences(cached.report, buildPolicy);
+          return { ...group, analysisStatus: "current", status: result.status,
+            differenceCount: result.differences.length, differences: result.differences.slice(0, 16),
+            truncated: result.differences.length > 16 };
+        }),
+      };
+    }
     return preview;
   }
   private planningConfiguration(planningHead: string): { config: QueueConfiguration; sha256: string } {
@@ -486,6 +526,24 @@ export class TaskQueue {
     invariant(scope?.version === 3, "Read-only preview requires an explicit bounded verification.scope version 3");
     const snapshot = this.planningConfiguration(input.planningHead);
     validateContract(input.contract, snapshot.config);
+    if (adaptationVersion(input.contract.schemaVersion)) {
+      const stored = readStoredProjectProfile(this.storage.root);
+      invariant(stored, "Approved project profile is missing; refresh the proposal");
+      const adaptation = input.contract.adaptation as { profileSha256: string; inputFingerprint: string; policySha256: string };
+      invariant(profileFactsSha256(stored.profile) === adaptation.profileSha256 &&
+        stored.profile.inputsSha256 === adaptation.inputFingerprint,
+      "Stored project profile differs from the proposed adaptation; refresh the proposal");
+      const approved = (input.contract.adaptation as { policySha256: string }).policySha256;
+      const relative = "automation/project-verification-policy.json";
+      const policy = JSON.parse(git(this.storage.root, ["show", `${input.planningHead}:${relative}`]));
+      invariant(sha256(JSON.stringify(policy)) === approved,
+        "Project verification policy differs from the committed planning snapshot");
+      const current = JSON.parse(readFileSync(join(this.storage.root, relative), "utf8"));
+      invariant(sha256(JSON.stringify(current)) === approved,
+        "Project verification policy changed after planning; refresh the proposal");
+      recheckProjectProfileInputs(stored.profile, process.env);
+      assertProjectProfilePlanningHead(stored.profile, input.planningHead);
+    }
     return { planningHead: input.planningHead, configSha256: snapshot.sha256,
       verificationPreview: this.verificationPreview(input.contract, input.planningHead) };
   }
@@ -618,8 +676,17 @@ export class TaskQueue {
       const cleanTasks = (draft.verificationPreview as {cleanTasks?: string[]} | undefined)?.cleanTasks ?? [];
       const commands = [...cleanTasks, ...new Set(tests.map(t => `${t.gradleTask} --tests ${t.filter}`)), ...Object.values(scope.tasks ?? {}).flat()];
       const revisionText = draft.revision ? `修订 ${draft.revision.parentKey} 至第 ${draft.revision.lineageVersion} 版：归档旧候选，保留旧证据和原截止时间；兼容失败累计 ${draft.revision.compatibilityFailures} 次，本次批准累计诊断上限 ${draft.revision.compatibilityLimit} 次；重新执行受影响验证及独立 Review。` : "";
-      const buildPolicyText = draft.contract.schemaVersion === 9 ? ((draft.contract.buildPolicy as {buildTaskAllowlistEnabled: boolean}).buildTaskAllowlistEnabled ? "构建辅助任务使用精确放行名单；" : "放行所选入口内的构建辅助步骤，仍限制测试范围；") : "";
+      const buildPolicyText = buildPolicyVersion(draft.contract.schemaVersion) ? ((draft.contract.buildPolicy as {buildTaskAllowlistEnabled: boolean}).buildTaskAllowlistEnabled ? "构建辅助任务使用精确放行名单；" : "放行所选入口内的构建辅助步骤，仍限制测试范围；") : "";
       let text = `${revisionText}${buildPolicyText}批准入队 ${draft.key}：${scope.baseline === "execute" ? "运行已列出的目标基线测试" : "基线仅保存快照，不运行测试"}；${scope.buildMode === "clean" ? "明确授权所选模块干净构建" : "增量编译并允许构建缓存"}。验证上限：${commands.join("；")}。不得自动扩大测试、模块或变体。`;
+      const graph = (draft.verificationPreview as { materialDifferences?: { stages?: Array<{
+        stage: string; status: string; analysisStatus: string; differences?: Array<{code: string; task: string | null}> }> } } | undefined)?.materialDifferences;
+      if (graph?.stages?.length) {
+        const changes = graph.stages.filter(stage => stage.status === "requiresRevision");
+        const unavailable = graph.stages.filter(stage => stage.status === "analysisUnavailable");
+        if (changes.length) text += `任务图有 ${changes.length} 个阶段需要修订：${changes.slice(0, 4).map(stage =>
+          `${stage.stage} ${stage.differences?.slice(0, 3).map(change => `${change.code}:${change.task ?? "?"}`).join("、") ?? "未知差异"}`).join("；")}。`;
+        if (unavailable.length) text += `${unavailable.length} 个阶段尚无当前任务图，执行前需由守卫重新核验。`;
+      }
       text += draft.commitPolicy === "autoCommit" ? "独立 Review 及候选提交最终验证通过后自动本地集成，不推送远程。" : "执行后等待人工确认提交，不推送远程。";
       const policy = continuityPolicy(draft.contract);
       return policy ? text + (policy.isolatedAutoIntegration ? "隔离工作区自动集成已授权。" : "") +
@@ -658,6 +725,9 @@ export class TaskQueue {
           JSON.stringify(this.verificationPreview(draft.contract, draft.planningHead)) === JSON.stringify(draft.verificationPreview),
           "Sealed verification preview changed; obtain a fresh proposal and contract approval");
       }
+      const graph = (draft.verificationPreview as { materialDifferences?: { stages?: Array<{status: string}> } } | undefined)?.materialDifferences;
+      invariant(!graph?.stages?.some(stage => stage.status === "requiresRevision"),
+        "Current Gradle task graph exceeds the reviewed policy; revise the proposal before approval");
       invariant(!document.items.some(item => item.taskId === draft.taskId && item.state !== "CANCELLED" && item.state !== "SUPERSEDED"), "This task already has an approved execution; use a new task ID or cancel its unstarted version");
       for (const dependency of draft.dependsOn) invariant(document.items.some(item => item.taskId === dependency && item.state !== "CANCELLED"), `Approve dependency first: ${dependency}`);
       assertReadyForIntake(this.readiness(draft, document));
@@ -771,7 +841,7 @@ export class TaskQueue {
     if (Object.keys(stages).length) evidence.stageRecovery = stages;
     if (item.precondition) evidence.precondition = item.precondition;
     let verificationBudgets;
-    if (item.contract.schemaVersion === 9) {
+    if (buildPolicyVersion(item.contract.schemaVersion)) {
       const verification = item.contract.verification as {maxPreparationFixes:number;compatibility?:{maxAttempts:number}};
       const policy = item.contract.revisionPolicy as {maxCompatibilityRevisions:number;maxSupplementalRevisions:number}|undefined;
       const counter = (used:number, limit:number) => ({used, limit, remaining:Math.max(0,limit-used)});
@@ -827,7 +897,7 @@ export class TaskQueue {
   }
   verificationRecovery(item: QueueItem): NonNullable<QueueItem["request"]>["verificationRecovery"] {
     const evidence = join(this.storage.runtime, "evidence", item.taskId);
-    if (item.contract.schemaVersion === 9 && existsSync(join(evidence, "baseline.json")) && !existsSync(join(evidence, "red.json"))) {
+    if (buildPolicyVersion(item.contract.schemaVersion) && existsSync(join(evidence, "baseline.json")) && !existsSync(join(evidence, "red.json"))) {
       invariant(item.state === "BLOCKED" && item.candidateId && item.sealedDiff && item.taskRoot, "Pre-RED recovery requires a stopped sealed workspace");
       invariant(!existsSync(join(evidence, "commit-transaction.json")), "Cannot revise or resume an integration transaction");
       const statusFile = join(evidence, "inventory-status.json");
@@ -1007,7 +1077,7 @@ export class TaskQueue {
         // must not replay it indefinitely without a new durable failed attempt.
         if (item.baselineRecovery && (run.kind === "retry-baseline" || run.kind === "resume")) item.baselineRecovery.nextRunAt = null;
         if (Number(item.contract.schemaVersion) >= 6) run.supervision = initialSupervision(item.contract.execution as unknown as ExecutionPolicy, Date.now());
-        if (item.contract.schemaVersion === 9 && run.supervision && run.kind !== "abort") {
+        if (buildPolicyVersion(item.contract.schemaVersion) && run.supervision && run.kind !== "abort") {
           item.executionDeadline ??= run.supervision.deadline;
           run.supervision.deadline = Math.min(run.supervision.deadline, item.executionDeadline);
           run.supervision.stageDeadline = Math.min(run.supervision.stageDeadline, item.executionDeadline);

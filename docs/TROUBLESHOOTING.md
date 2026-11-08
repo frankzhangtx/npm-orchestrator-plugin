@@ -1,5 +1,30 @@
 # Troubleshooting
 
+## Project adaptation diagnostics
+
+Run `doctor . --json --profile=configuration` to see detected module tasks,
+JVMs, SDK, adapter status, and input gaps. Use
+`--profile=graph --entry=:module:task` only for exact task graphs; graph probes
+do not run task actions. If several flavor tasks match, narrow the reviewed
+project policy. If `inputs.complete` is false, inspect `unknownInputs` and
+declare necessary private paths or environment keys in
+`automation/project-inputs.json` before refreshing. An unavailable HMAC key
+leaves private inputs unbound and blocks approval reuse.
+Literal `files(...)` dependencies, dependency `fileTree` directories, and
+`flatDir { dirs '...' }` repositories are
+fingerprinted by content; an added JAR can make an approved profile stale even
+when the Gradle script itself is unchanged. A dynamic tree or unsafe link is
+reported as an unknown input. `mavenLocal()` is also unbound and cannot make
+a profile complete; use a bounded repository. Refresh the profile and proposal
+only after the input is resolved. A V10 worker rechecks inputs at RED, GREEN, and Review
+boundaries; a drift block retains the earlier sealed evidence for diagnosis.
+
+Use `project-profile preview/refresh/show/rollback` for diagnostic snapshots.
+Use `project-policy preview/apply/rollback` for explicit policy changes;
+`auto-apply` requires `automation/project-policy-automation.json` and rejects
+expanded authority. An active or queued task blocks both writes. A failed
+refresh does not turn previous evidence into a current test result.
+
 For scope version 3, an unknown source set, missing test filter, unexpected
 verification dependency or unsupported edit to an existing test definition stops
 the task. Inspect `verificationPlan`, `verificationResult` and baseline/RED status.

@@ -224,3 +224,26 @@ test('draft readiness has a bounded card and exact evidence without changing its
   assert.equal(JSON.parse(content).paths.length,220);
  }finally{f.cleanup();}
 });
+
+test('task card shows approved adaptation identity without exposing policy contents',()=>{
+ const f=fixture();try{
+  const d=draft(f,'TASK-ADAPTATION-CARD');f.queue.reviewDraft(d);
+  const details=f.queue.details(d.key);
+  details.contract.adaptation={profileSha256:'a'.repeat(64),inputFingerprint:'b'.repeat(64),
+   policySha256:'c'.repeat(64),verificationPlanSha256:'d'.repeat(64),adapterIds:['gradle-unit'],
+   taskKind:'behaviorChange',verificationKind:'unit',commands:[{purpose:'behavior',secret:'hidden'}]};
+  details.verificationPreview={materialDifferences:{authority:'none',stages:[
+   {stage:'focused',status:'requiresRevision',differenceCount:2,differences:[{code:'UNKNOWN_ACTION',detail:'review exact action'}]},
+   {stage:'build',status:'analysisUnavailable',differences:[]}]}};
+  const summary=compactTaskDetails(details);
+  assert.equal(summary.adaptation.profileSha256,'a'.repeat(64));
+  assert.equal(summary.adaptation.commandCount,1);
+  assert.equal(summary.adaptation.materialDifferences.requiresRevision,1);
+  assert.equal(summary.adaptation.materialDifferences.analysisUnavailable,1);
+  assert.equal(summary.adaptation.materialDifferences.differenceCount,2);
+  assert.deepEqual(summary.evidence['verification-preview'].summary,{});
+  const exact=readTaskEvidence(details,'verification-preview',summary.evidence['verification-preview'].sha256);
+  assert.equal(JSON.parse(exact.content).materialDifferences.stages[0].differences[0].code,'UNKNOWN_ACTION');
+  assert.equal(JSON.stringify(summary).includes('hidden'),false);
+ }finally{f.cleanup();}
+});

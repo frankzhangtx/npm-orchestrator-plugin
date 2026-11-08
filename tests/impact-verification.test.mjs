@@ -40,6 +40,11 @@ test('production edits select only affected Debug flavors and remove aggregate b
     assert.deepEqual(plan.tasks.fullUnitTestTasks,[':app:testFreeDebugUnitTest',':app:testPaidDebugUnitTest']);
     assert(plan.tasks.lintTasks.every(t=>t.endsWith('Debug')));
     assert(!JSON.stringify(plan.tasks).includes('Release'));
+    assert.deepEqual(plan.entryDecisions.find(entry=>entry.task===':other:testFreeDebugUnitTest'),{
+      buildId:':',module:':other',task:':other:testFreeDebugUnitTest',localTask:':other:testFreeDebugUnitTest',
+      kind:'unit',variant:'FreeDebug',decision:'excluded',reason:'module-outside-source-and-consumer-closure'});
+    assert.equal(plan.entryDecisions.find(entry=>entry.task===':app:assembleFreeRelease').reason,'variant-outside-affected-scope');
+    assert.equal(plan.entryDecisions.find(entry=>entry.task===':app:testFreeDebugUnitTest').decision,'selected');
   }finally{f.cleanup();}
 });
 test('flavor-specific edits narrow variants; library changes include transitive consumers',()=>{
@@ -51,6 +56,7 @@ test('flavor-specific edits narrow variants; library changes include transitive 
     assert.deepEqual(plan.affectedModules,[':app',':core',':shared']);
     assert(plan.tasks.assembleTasks.includes(':core:assemble'));
     assert(!plan.tasks.assembleTasks.some(t=>t.startsWith(':other:')));
+    assert(plan.entryDecisions.some(entry=>entry.module===':shared'&&entry.kind==='unit'&&entry.decision==='selected'));
   }finally{f.cleanup();}
 });
 test('test-only changes run relevant unit suites without unrelated application packaging',()=>{
@@ -98,5 +104,31 @@ test('dependency impact widens a directly edited consumer without accepting Rele
    const selected=selectVerification(f.config,f.contract,f.root,['app/src/free/Flavor.kt','core/src/main/Api.kt']);
    assert.deepEqual(selected.selectedVariants[':app'],['FreeDebug','PaidDebug']);
    assert.throws(()=>selectVerification(f.config,f.contract,f.root,['app/src/release/Release.kt','core/src/main/Api.kt']),/not covered/);
+ }finally{f.cleanup();}
+});
+test('renamed modules, package identity, source paths and flavors select the same capability closure',()=>{
+ const f=scenario();try{
+  const replace=value=>typeof value==='string'?value.replaceAll(':app',':mobile').replaceAll('app/','mobile/').replace(/^app$/,'mobile').replaceAll('shared','common')
+    .replaceAll('core','base').replaceAll('other','side').replaceAll('Free','Basic').replaceAll('free','basic')
+    .replaceAll('Paid','Premium').replaceAll('paid','premium'):
+    Array.isArray(value)?value.map(replace):value&&typeof value==='object'?
+      Object.fromEntries(Object.entries(value).map(([key,item])=>[key,replace(item)])):value;
+  f.config=replace(f.config);f.contract=replace(f.contract);
+  const mobile=f.config.androidProject.capabilities.modules.find(module=>module.gradlePath===':mobile');
+  mobile.namespace='renamed.org';mobile.applicationId='renamed.org.mobile';
+  const publicModule=f.config.androidProject.modules.find(module=>module.gradlePath===':mobile');
+  publicModule.namespace=mobile.namespace;publicModule.applicationId=mobile.applicationId;
+  f.contract.allowedPaths=['mobile/src/basic/**'];
+  const flavor=selectVerification(f.config,f.contract,f.root,['mobile/src/basic/Feature.kt']);
+  assert.deepEqual(flavor.affectedModules,[':mobile']);
+  assert.deepEqual(flavor.tasks.assembleTasks,[':mobile:assembleBasicDebug']);
+  assert(flavor.tasks.fullUnitTestTasks.includes(':mobile:testBasicDebugUnitTest'));
+  assert(flavor.entryDecisions.some(entry=>entry.task===':mobile:assemblePremiumDebug'&&entry.decision==='excluded'));
+  mobile.dependencies=[':base'];
+  f.config.androidProject.capabilities.modules.find(module=>module.gradlePath===':common').dependencies=[];
+  f.contract.allowedPaths=['base/src/main/**'];
+  const dependency=selectVerification(f.config,f.contract,f.root,['base/src/main/Api.kt']);
+  assert.deepEqual(dependency.affectedModules,[':base',':mobile']);
+  assert(dependency.entryDecisions.every(entry=>entry.module!==':common'||entry.decision==='excluded'));
  }finally{f.cleanup();}
 });

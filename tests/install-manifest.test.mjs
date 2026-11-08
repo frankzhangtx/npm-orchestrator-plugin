@@ -235,6 +235,60 @@ test("accepts an identical existing file without changing it", () => {
   });
 });
 
+test("exact reviewed conflicts install with backups and roll back to original bytes", () => {
+  withTemporaryDirectory("orchestrator-install-migration-", (directory) => {
+    const original = "manual V3 command\n";
+    const path = ".opencode/commands/change.md";
+    writeFixtureFile(directory, path, original, 0o600);
+    const migrationInputs = [{
+      path,
+      source: "templates/.opencode/commands/change.md",
+      strategy: "copy",
+      content: "managed command\n",
+      mode: 0o644,
+    }];
+    const preview = detectInstallationConflicts(directory, migrationInputs);
+    assert.equal(preview.conflicts.length, 1);
+    const acceptedConflicts = preview.conflicts;
+    const plan = planInstallationPreparation(directory, migrationInputs, {
+      installationId: "migration-test-001",
+      preparedAt,
+      acceptedConflicts,
+    });
+    assert.equal(plan.manifest.files[0].previous.sha256, sha256(original));
+    assert.throws(
+      () => applyInstallationPlan(plan, { verify: () => {
+        assert.equal(readFileSync(join(directory, path), "utf8"), "managed command\n");
+        assert.equal(readFileSync(join(plan.backupDirectory, path), "utf8"), original);
+        throw new Error("simulated verification failure");
+      } }),
+      /simulated verification failure/,
+    );
+    assert.equal(existsSync(join(directory, INSTALLATION_MANIFEST_RELATIVE_PATH)), false);
+    assert.equal(readFileSync(join(directory, path), "utf8"), original);
+    assert.equal(lstatSync(join(directory, path)).mode & 0o777, 0o600);
+  });
+});
+
+test("reviewed conflict approval rejects changed old or desired bytes", () => {
+  withTemporaryDirectory("orchestrator-install-migration-stale-", (directory) => {
+    writeFixtureFile(directory, "manual.txt", "old\n");
+    const originalInput = [{ path: "manual.txt", source: "manual", strategy: "copy", content: "new\n" }];
+    const acceptedConflicts = detectInstallationConflicts(directory, originalInput).conflicts;
+    writeFixtureFile(directory, "manual.txt", "other\n");
+    assert.throws(
+      () => planInstallationPreparation(directory, originalInput, { acceptedConflicts }),
+      (error) => error instanceof InstallationManifestError && error.code === "FILE_CONFLICT",
+    );
+    writeFixtureFile(directory, "manual.txt", "old\n");
+    assert.throws(
+      () => planInstallationPreparation(directory, [{ ...originalInput[0], content: "different\n" }], { acceptedConflicts }),
+      (error) => error instanceof InstallationManifestError && error.code === "FILE_CONFLICT",
+    );
+    assert.equal(existsSync(join(directory, INSTALLATION_CONTROL_DIRECTORY)), false);
+  });
+});
+
 test("treats an existing-file mode change as a conflict", () => {
   withTemporaryDirectory("orchestrator-install-mode-conflict-", (directory) => {
     const content = "#!/usr/bin/env bash\n";

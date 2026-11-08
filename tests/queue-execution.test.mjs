@@ -40,6 +40,23 @@ test("queue ownership accepts OpenCode command descendants in a separate process
   } finally { f.cleanup(); }
 });
 
+test("missing declared worker input leaves a durable blocked outcome", { timeout: 180000 }, async () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.root, "automation/project-inputs.json"), JSON.stringify({
+      version: 1, files: [], environmentKeys: ["PRIVATE_REPOSITORY_TOKEN"],
+    }));
+    command(f.root, ["add", "automation/project-inputs.json"]);
+    command(f.root, ["commit", "-qm", "Declare private test input"]);
+    enqueue(f, "TASK-MISSING-INPUT");
+    const result = await run(f);
+    assert.equal(result.item.state, "BLOCKED", result.output + JSON.stringify(result.item));
+    assert.match(result.item.waitingReason, /Declared environment key is unavailable/);
+    assert.equal(f.queue.storage.read().active, null);
+    assert.equal(f.queue.storage.read().runs.at(-1).outcome.state, "BLOCKED");
+  } finally { f.cleanup(); }
+});
+
 test("queue ownership still rejects an unrelated process that copies the active run id", async () => {
   const f = fixture();
   const unrelated = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });

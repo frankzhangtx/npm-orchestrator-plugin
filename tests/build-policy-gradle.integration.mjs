@@ -6,7 +6,7 @@ import {homedir,tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const require=createRequire(import.meta.url);
-const {analyze,suggest,digest,closureSnapshots}=require('../templates/automation/verification/build-policy.cjs');
+const {analyze,suggest,digest,closureSnapshots,materialDifferences}=require('../templates/automation/verification/build-policy.cjs');
 const {gradleArguments}=require('../templates/automation/verification/bounded-execution.cjs');
 const files=root=>!existsSync(root)?[]:readdirSync(root,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(root,e.name)):[join(root,e.name)]);
 test('actual Gradle dry-run reports patterned Delete even for empty trees; compatible mode permits closure while retaining Test boundaries',()=>{
@@ -33,6 +33,7 @@ test.finalizedBy(removeMaps)
   assert.deepEqual(deletion.deleteTargets,[{root:'app/build/assets',includes:['**/*.bundle.map'],excludes:[],kind:'tree'}]);
   assert.deepEqual(report.unknown,[]);
   const policy=suggest(report,{source:'fixture explicit approval'});
+  assert.equal(materialDifferences(report,policy).status,'withinReviewedScope');
   put('automation/build-task-policy.json',JSON.stringify(policy));
   const c={schemaVersion:9,buildPolicy:{version:1,buildTaskAllowlistEnabled:false,policySha256:null,rules:[]},targetTests:[{gradleTask:':app:test',filter:'example.FeatureTest'}],verification:{scope:{version:3,mode:'bounded',regressionTests:[],tasks:{assembleTasks:[],lintTasks:[],deviceTestTasks:[]}}}};
   const config={gradleVerification:{lintTasks:[':app:lintDebug']}};
@@ -59,6 +60,20 @@ test.finalizedBy(removeMaps)
     const unknown=analyze(root,[':app:test']);
     assert.equal(unknown.result.ok,true,unknown.log);
     assert(unknown.unknown.some(item=>item.task===':app:removeMaps'),extra);
+    assert.throws(()=>suggest(unknown,{source:'fixture'}),/unknown/);
+  }
+  for(const [name,definition] of [
+    ['execUnsafe',`tasks.register('execUnsafe', Exec) { commandLine 'echo', 'unsafe' }`],
+    ['publishDemo',`tasks.register('publishDemo') { doLast { file('build/published').text='yes' } }`],
+  ]) {
+    put('app/build.gradle',base+'\n'+definition+`\ntest.dependsOn(${name})\n`);
+    const unknown=analyze(root,[':app:test']);
+    assert.equal(unknown.result.ok,true,unknown.log);
+    assert(unknown.unknown.some(item=>item.task===`:app:${name}`),name);
+    const differences=materialDifferences(unknown,policy).differences;
+    assert(differences.some(item=>item.code==='UNKNOWN_ACTION'&&item.task===`:app:${name}`),name);
+    assert(differences.some(item=>item.code===(name==='execUnsafe'?'EXEC_ACTION_CHANGE':'PUBLISH_ACTION_CHANGE')&&
+      item.task===`:app:${name}`),name);
     assert.throws(()=>suggest(unknown,{source:'fixture'}),/unknown/);
   }
   mkdirSync(join(root,'app/build'),{recursive:true});

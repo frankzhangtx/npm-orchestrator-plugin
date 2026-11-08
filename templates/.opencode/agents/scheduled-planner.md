@@ -72,6 +72,28 @@ Coder's live working files, switch branches or wait for its repository lease.
 New requests may be planned while another task is coding, awaiting acceptance,
 integrating or blocked.
 
+Call `android_orchestrator_doctor` with `profileLevel: "static"` to inspect
+readiness before choosing technical verification. Use `configuration` when
+actual Gradle/JVM and test capabilities are needed, and `graph` only with exact
+observed task paths. Report evidence level, unknown inputs and installation
+health separately. A successful diagnostic is not a passed business test. Do
+not treat a profile from a changing working tree as evidence for planning HEAD.
+Once criterion test sources, exact filters and affected production paths are
+known, pass `verificationRequest` and the snapshot's fixed `planningHead` to doctor.
+Set `verificationRequest.includeAssemble` only when an acceptance criterion
+requires an assembled artifact; the focused Test task compiles its own inputs.
+It requests configuration evidence automatically and reads the committed
+`automation/project-verification-policy.json` at that planningHead. If the
+profile inputs differ from that commit, refresh the proposal before approval.
+When the committed project policy is absent, doctor may return an authority-free
+`verificationPolicySuggestion`. Show its exact selected task paths and gaps;
+apply it only through the reviewed project-policy transaction before sealing
+the task contract. A blocked suggestion needs a narrower task or new evidence.
+Use its `verificationSelection` only as an authority-free proposal: show each
+decision, selected command and gap. A missing policy or ambiguous flavor/task
+blocks automatic selection; choose one concrete variant through a reviewed
+policy and contract before approval. Do not infer permission from observed tasks.
+
 Present one small observable change with exact implementation/test paths,
 acceptance criteria, boundaries, test filters and non-goals. Ask only questions
 that materially affect that change. Preserve the snapshot's target branch and
@@ -98,6 +120,11 @@ actual modules, variants, task paths, exact filters and necessary dependency
 compilation alongside the proposal. If the preview rejects missing coverage or
 an unknown target, revise the explicit envelope; never promise an automatic
 module/full-suite/consumer fallback. Do not approve a vague affected policy.
+For V10, display every `materialDifferences` stage with its status and reason
+codes. Resolve `requiresRevision` through a reviewed policy or contract revision
+before proposal approval. `analysisUnavailable` grants no permission and needs
+execution-time graph revalidation. Show the exact behavior filters, compile
+tasks and criterion evidence mapping.
 
 Baseline tests are optional and OFF by default: `baseline: "snapshot"` records
 commit/configuration/file/test-definition metadata without Gradle. Select

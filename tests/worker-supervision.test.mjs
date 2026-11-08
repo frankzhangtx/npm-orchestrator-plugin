@@ -34,7 +34,14 @@ async function cleanup(f) {
   if (active?.supervision) {
     if (active.supervision.owner && isAlive(active.supervision.owner)) process.kill(active.supervision.owner.pid, "SIGKILL");
     const rows = ownedTree(processSnapshot(active.supervision.token), active.worker, active.supervision.known);
-    for (const row of rows) signalOwned(active.supervision.token, row, "SIGKILL", active.supervision.known);
+    for (const row of rows) {
+      try { signalOwned(active.supervision.token, row, "SIGKILL", active.supervision.known); }
+      catch (error) {
+        // A process may exit and its PID be reused between snapshots. Never
+        // signal the replacement while cleaning up a test fixture.
+        if (isAlive(row) || !/Process identity changed before signal/.test(String(error))) throw error;
+      }
+    }
     await until(() => ownedTree(processSnapshot(active.supervision.token), active.worker, active.supervision.known).length === 0, "owned test process cleanup", 10000);
   }
   f.cleanup();
@@ -261,6 +268,10 @@ test("a healthy V6 Worker completes local integration without any termination si
     approve(f, "TASK-HEALTHY", { ...execution, maxStageMs: 120000 }, { commitPolicy: "autoCommit" });
     const result = await run(f);
     assert.equal(result.item.state, "COMPLETED", result.output + result.item.waitingReason);
+    await until(() => {
+      f.queue.reconcile();
+      return f.queue.storage.read().runs.some(record => record.id === result.item.runId);
+    }, "healthy Worker outcome reconciliation");
     const record = f.queue.storage.read().runs.at(-1);
     assert.equal(record.supervision.state, "EXITED");
     assert.equal(record.supervision.stopReason, null);

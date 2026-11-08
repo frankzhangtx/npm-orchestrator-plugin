@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:frankzhang2026:opencode-android-orchestrator:task-contract:v9",
+  "$id": "urn:frankzhang2026:opencode-android-orchestrator:task-contract:v10",
   "title": "Scheduled coding task contract",
   "type": "object",
   "additionalProperties": false,
@@ -262,7 +262,8 @@
         6,
         7,
         8,
-        9
+        9,
+        10
       ]
     },
     "id": {
@@ -441,6 +442,9 @@
                   "lint",
                   "device"
                 ]
+              },
+              "obligation": {
+                "enum": ["behavior", "compile"]
               },
               "references": {
                 "type": "array",
@@ -902,6 +906,72 @@
         }
       }
     },
+    "adaptation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "profileSha256", "inputFingerprint", "projectPolicy", "policySha256", "verificationPlanSha256", "adapterIds", "taskKind", "verificationKind", "commands", "commandsSha256"],
+      "properties": {
+        "version": {"const": 1},
+        "profileSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "inputFingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "projectPolicy": {
+          "type": "object", "additionalProperties": false,
+          "required": ["version", "projectIdentity", "buildMode", "allowedTaskPaths", "allowedEnvironmentKeys", "enabledKinds"],
+          "properties": {
+            "version": {"const": 1},
+            "projectIdentity": {"type": "string", "minLength": 1, "maxLength": 512},
+            "buildMode": {"enum": ["compatible", "strict"]},
+            "allowedTaskPaths": {"type": "array", "maxItems": 10000, "uniqueItems": true,
+              "items": {"type": "string", "pattern": "^(?::[A-Za-z0-9_.-]+)+$"}},
+            "allowedEnvironmentKeys": {"type": "array", "maxItems": 128, "uniqueItems": true,
+              "items": {"type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$"}},
+            "enabledKinds": {"type": "array", "maxItems": 4, "uniqueItems": true,
+              "items": {"enum": ["unit", "device", "assemble", "lint"]}}
+          }
+        },
+        "policySha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "verificationPlanSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "commandsSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "commands": {"type": "array", "minItems": 1, "maxItems": 512,
+          "items": {"type": "object", "additionalProperties": false,
+            "required": ["version", "purpose", "criterionId", "buildId", "targetBuildRoot", "invocationBuildRoot", "wrapper", "task", "localTask", "kind", "filter", "args", "environmentKeys"],
+            "properties": {
+              "version": {"const": 1},
+              "purpose": {"enum": ["behavior", "auxiliary"]},
+              "criterionId": {"type": ["string", "null"]},
+              "buildId": {"type": "string", "pattern": "^:$|^(?::[A-Za-z0-9_.-]+)+$"},
+              "targetBuildRoot": {"type": "string", "minLength": 1, "maxLength": 4096},
+              "invocationBuildRoot": {"type": "string", "minLength": 1, "maxLength": 4096},
+              "wrapper": {"type": "string", "minLength": 1, "maxLength": 4096},
+              "task": {"type": "string", "pattern": "^(?::[A-Za-z0-9_.-]+)+$"},
+              "localTask": {"type": "string", "pattern": "^(?::[A-Za-z0-9_.-]+)+$"},
+              "kind": {"enum": ["unit", "device", "assemble", "lint"]},
+              "filter": {"type": ["string", "null"]},
+              "args": {"type": "array", "minItems": 3, "maxItems": 6, "items": {"type": "string"}},
+              "environmentKeys": {"type": "array", "maxItems": 128, "uniqueItems": true,
+                "items": {"type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$"}}
+            }
+          }
+        },
+        "adapterIds": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,128}$"}},
+        "taskKind": {"enum": ["behavior-change", "preservation"]},
+        "verificationKind": {"enum": ["jvm", "device"]},
+        "device": {
+          "type": "object", "additionalProperties": false,
+          "required": ["serial", "runner", "applicationId", "testApplicationId"],
+          "properties": {
+            "serial": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
+            "runner": {"type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)+$"},
+            "applicationId": {"type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)+$"},
+            "testApplicationId": {"type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)+$"}
+          }
+        }
+      },
+      "allOf": [
+        {"if": {"properties": {"verificationKind": {"const": "device"}}}, "then": {"required": ["device"]}, "else": {"not": {"required": ["device"]}}}
+      ]
+    },
     "revisionPolicy": {
       "type": "object",
       "additionalProperties": false,
@@ -942,7 +1012,8 @@
               6,
               7,
               8,
-              9
+              9,
+              10
             ]
           }
         }
@@ -999,7 +1070,8 @@
               6,
               7,
               8,
-              9
+              9,
+              10
             ]
           }
         }
@@ -1025,7 +1097,8 @@
               6,
               7,
               8,
-              9
+              9,
+              10
             ]
           }
         }
@@ -1050,7 +1123,8 @@
             "enum": [
               7,
               8,
-              9
+              9,
+              10
             ]
           }
         }
@@ -1086,7 +1160,7 @@
           "properties": {
             "schemaVersion": {
               "not": {
-                "const": 9
+                "enum": [9, 10]
               }
             }
           }
@@ -1116,7 +1190,8 @@
             "enum": [
               7,
               8,
-              9
+              9,
+              10
             ]
           }
         }
@@ -1133,7 +1208,8 @@
           "schemaVersion": {
             "enum": [
               8,
-              9
+              9,
+              10
             ]
           }
         }
@@ -1224,7 +1300,7 @@
       "if": {
         "properties": {
           "schemaVersion": {
-            "const": 9
+            "enum": [9, 10]
           }
         }
       },
@@ -1250,6 +1326,13 @@
       }
     },
     {
+      "if": {"properties": {"schemaVersion": {"const": 10}}},
+      "then": {"required": ["adaptation"], "properties": {"verification": {"properties": {
+        "criteriaEvidence": {"items": {"required": ["criterion", "kind", "references", "obligation"]}}
+      }}}},
+      "else": {"not": {"required": ["adaptation"]}}
+    },
+    {
       "if": {
         "properties": {
           "verification": {
@@ -1262,7 +1345,7 @@
       "then": {
         "properties": {
           "schemaVersion": {
-            "const": 9
+            "enum": [9, 10]
           }
         }
       }
@@ -1276,7 +1359,7 @@
       "then": {
         "properties": {
           "schemaVersion": {
-            "const": 9
+            "enum": [9, 10]
           }
         }
       }

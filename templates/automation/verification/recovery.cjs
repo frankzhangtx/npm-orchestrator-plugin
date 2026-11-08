@@ -83,6 +83,10 @@ function classifyFailure({ phase, reasonCode = "", log = "", exitCode = null }) 
     /BUILD_POLICY_MISMATCH:|Cleanup requires explicit approval:|Verification task exceeds approved scope:|Build analysis fingerprint changed/.test(log)) {
     category = "compatibility"; code = reasonCode || "BUILD_FRAMEWORK_COMPATIBILITY";
   }
+  else if (reasonCode === "INCOMPLETE_COLLECTION" ||
+    /(?:Could not start Gradle Test Executor|Test worker failed to start|Failed to initialize test runner|Could not initialize class org\.junit\.platform)/i.test(log)) {
+    category = "testPreparation"; code = reasonCode || "TEST_RUNNER_INIT_FAILURE";
+  }
   else if (["BASELINE_NOT_GREEN", "BASELINE_SKIPPED", "EMPTY_BASELINE"].includes(reasonCode) ||
     /ORCHESTRATOR_TEST_RESULT\|[^\n|]+\|\d+\|[1-9]\d*\||There were failing tests|\bAssertionError\b/.test(log)) {
     category = phase.startsWith("baseline") ? "baselineFailure" : "implementation"; code = reasonCode || "TEST_FAILURE";
@@ -224,7 +228,7 @@ function captureBaseline(contractFile, configFile, root, evidence, mode, expecte
     assert(mode === "initial" && !expectedHash, "Recovery ledger is missing; budgets cannot be reset");
     for (const file of ["baseline.json", "baseline-full.json", "baseline-selected.json", "baseline-discovery.json", "baseline-inventory.json", "red.json"])
       assert(!fs.existsSync(path.join(evidence, file)), `Unexpected existing baseline evidence: ${file}`);
-    const inherited = contract.schemaVersion === 9 ? readRevisionBudget(root, evidence)?.baselineRecovery : null;
+    const inherited = require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) ? readRevisionBudget(root, evidence)?.baselineRecovery : null;
     record = { version: 1, binding, startedAt: inherited?.startedAt ?? Date.now(), ...(inherited ? {inherited} : {}), state: "RUNNING", attempts: [], checkpoints: {}, nextRunAt: null, modelInvocations: 0 };
   }
   const checkpoint = name => { record.checkpoints[name] = fileHash(path.join(evidence, name)); };
@@ -410,7 +414,7 @@ function runStage(phase, contractFile, configFile, root, evidence) {
       evidence: Object.fromEntries(["baseline.json", "baseline-inventory.json", ...(phase === "red" ? [] : ["red.json", "test-manifest.json", "test-preflight.json"]), ...(phase === "review" ? ["ready.json"] : [])]
         .map(file => [file, fileHash(path.join(evidence, file))])) });
     const currentBinding = binding(), now = Date.now();
-    const inherited = contract.schemaVersion === 9 ? readRevisionBudget(root, evidence)?.stageRecovery?.[phase] : null;
+    const inherited = require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) ? readRevisionBudget(root, evidence)?.stageRecovery?.[phase] : null;
     record = fs.existsSync(ledger) ? read(ledger) : { version: 1, phase, taskId: contract.id,
       contractSha256: fileHash(contractFile), policySha256: digest(policy), startedAt: inherited?.startedAt ?? now, lastObservedAt: now,
       retriesUsed: inherited?.retriesUsed ?? 0, sameFailureCount: inherited?.sameFailureCount ?? 0, lastFailure: inherited?.lastFailure ?? null, nextRunAt: null, state: "IDLE", attempts: [] };
@@ -562,10 +566,10 @@ function checkImpactFiles(evidence, record) {
       assert(fileHash(path.join(evidence, name)) === sha, "Verification checkpoint evidence changed");
     }
 }
-function checkImpactVerification(phase, contractFile, configFile, root, evidence) {
+function checkImpactVerification(phase, contractFile, configFile, root, evidence, requireOwner = true) {
   const contract = read(contractFile), file = path.join(evidence, "stage-recovery", `verification-${phase}.json`);
   const record = read(file), sha = fileHash(file);
-  impactCheckpoint(root, phase, sha, sha);
+  if (requireOwner) impactCheckpoint(root, phase, sha, sha);
   assert(record.state === "PASSED", "Impact verification has not passed");
   assert(digest(record.binding) === digest(verificationBinding(root, contractFile, configFile, contract, evidence)), "Verified candidate or environment changed");
   checkImpactFiles(evidence, record);
@@ -599,7 +603,7 @@ function runImpactVerification(phase, contractFile, configFile, root, evidence, 
   let record;
   const save = () => { sealed = persistStageRecord(file,record,sealed,(previous,next)=>impactCheckpoint(root,phase,previous,next)); };
   try {
-    const inherited = contract.schemaVersion === 9 ? readRevisionBudget(root, evidence)?.stageRecovery?.[`verification-${phase}`] : null;
+    const inherited = require("./contract-protocol.cjs").buildPolicyVersion(contract.schemaVersion) ? readRevisionBudget(root, evidence)?.stageRecovery?.[`verification-${phase}`] : null;
     record = sealed ? read(file) : {version:1,phase,taskId:contract.id,contractSha256:fileHash(contractFile),
       state:"IDLE",startedAt:inherited?.startedAt??Date.now(),lastObservedAt:Date.now(),retriesUsed:inherited?.retriesUsed??0,sameFailureCount:inherited?.sameFailureCount??0,
       manualRetriesUsed:inherited?.manualRetriesUsed??0,lastFailure:inherited?.lastFailure??null,attempts:[],checkpoints:{}};
@@ -725,6 +729,7 @@ if (require.main === module) {
   try {
     if (contract === "--verify-impact") process.exitCode = runImpactVerification(...argv.slice(1));
     else if (contract === "--check-impact") checkImpactVerification(...argv.slice(1));
+    else if (contract === "--check-impact-readonly") checkImpactVerification(...argv.slice(1), false);
     else if (contract === "--stage") process.exitCode = runStage(...argv.slice(1));
     else {
       const result = captureBaseline(contract, config, root, evidence, mode, expectedHash || null);

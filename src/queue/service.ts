@@ -6,8 +6,6 @@ import { fileURLToPath } from "node:url";
 import { TaskQueue, type QueueRun } from "./queue.js";
 import { atomicJson, fileLock, invariant, isAlive, processIdentity, readJson, recoverLock, type ProcessIdentity } from "./storage.js";
 import { helper, QueueExecutor } from "./executor.js";
-import { androidSdkCandidate } from "../config/android-sdk.js";
-import { gradleBuildRoot } from "../installer/project-capabilities.js";
 
 const entry = fileURLToPath(new URL("./cli.js", import.meta.url));
 
@@ -71,14 +69,6 @@ export async function runWorker(queue: TaskQueue, runId: string): Promise<void> 
     run = structuredClone(document.active);
   });
   invariant(run, "Execution reservation is missing");
-  if (process.env.AUTOMATION_WORKER_TOKEN) {
-    // Supervised builds must not reuse or stop another task's shared daemon.
-    process.env.GRADLE_OPTS = `${process.env.GRADLE_OPTS ?? ""} -Dorg.gradle.daemon=false`.trim();
-  }
-  // Resolve on the source root before entering an isolated worktree. Its
-  // ignored local.properties is deliberately never copied into task workspaces.
-  const sdk = androidSdkCandidate(gradleBuildRoot(queue.config(), queue.storage.root));
-  if (sdk) process.env.ANDROID_HOME = sdk.directory;
   await new QueueExecutor(queue, run).execute();
 }
 
