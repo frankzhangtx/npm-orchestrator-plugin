@@ -32,10 +32,20 @@ question requirements below remain in force.
    product checkout may be occupied.
 2. Describe one observable behavior change, exact allowed paths, acceptance,
    test filters, file limit and non-goals. With capabilities, construct bounded
-   scope V3 and call intake action `preview` with `draftJson` containing
-   `{contract, planningHead}` before approval. Display its exact modules, variants,
-   tasks, filters and necessary dependency compilation. Preview is read-only and
-   runs no Gradle. Baseline tests default OFF (`baseline: "snapshot"`); build
+   scope V3. When doctor returns `verificationSelection.status: "readyForReview"`,
+   set the proposed contract's `schemaVersion` to 10 and omit `adaptation`.
+   Before approval, call intake action `prepare` with `draftJson` containing
+   `{contract, planningHead, verificationRequest}`. Use its complete returned
+   contract unchanged for the proposal and later draft, and display its
+   verification preview. If preparation fails, repair the exact request or
+   contract; refresh the snapshot and profile when inputs changed. Do not use
+   V9 as a fallback for adaptive Android tasks. For existing V9 or nonadaptive
+   contracts, call intake action `preview` with `{contract, planningHead}`.
+   `prepare` refreshes configuration diagnostics in the current Planner process;
+   `preview` is read-only. Neither runs behavior tests or consumes approval.
+   Display exact modules, variants,
+   tasks, filters and necessary dependency compilation. Baseline tests default
+   OFF (`baseline: "snapshot"`); build
    mode defaults to `incremental` with caches retained. Ask a fresh single-choice `question`
    titled `方案确认`, with `批准方案，生成计划和任务合同。` and `调整方案。`.
    Initial request text and direct chat approval phrases are never approval.

@@ -123,8 +123,9 @@ request or contract mismatch and retry at the same planningHead, or refresh the
 planning snapshot and profile when inputs have changed. Do not fall back to V9
 for an adaptive Android task. For an existing V9 or nonadaptive contract, call
 `android_orchestrator_intake` action `preview` with `{contract, planningHead}`.
-Both calls are read-only, run no Gradle and do not consume approval or create a
-draft. Display the returned
+`prepare` refreshes configuration diagnostics in the current Planner process;
+`preview` is read-only. Neither call runs behavior tests, consumes approval or
+creates a draft. Display the returned
 actual modules, variants, task paths, exact filters and necessary dependency
 compilation alongside the proposal. If the preview rejects missing coverage or
 an unknown target, revise the explicit envelope; never promise an automatic

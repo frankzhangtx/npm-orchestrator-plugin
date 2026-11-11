@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { readStoredProjectProfile } from "../adaptation/profile-store.js";
+import { refreshProjectProfile } from "../adaptation/profile-store.js";
 import { profileFactsSha256, selectTaskVerification, type ProjectVerificationPolicy, type VerificationSelectionRequest } from "../adaptation/policy.js";
 import { assertProjectProfilePlanningHead } from "../adaptation/fingerprint.js";
 import { gradleBuildRoot } from "../installer/project-capabilities.js";
@@ -58,23 +58,24 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
       },
     }),
     android_orchestrator_intake: tool({
-      description: "Prepare a V10 adaptation contract or preview bounded verification at a fixed planningHead without approval or Gradle actions. Then seal a proposal-approved contract and plan, or enqueue its exact reviewed digest and human-selected approvalText.",
+      description: "Prepare a V10 adaptation contract with a configuration profile refresh, or preview bounded verification at a fixed planningHead. Neither action consumes approval, creates a draft or runs behavior tests. Then seal a proposal-approved contract and plan, or enqueue its exact reviewed digest and human-selected approvalText.",
       args: {
         action: tool.schema.enum(["prepare", "preview", "draft", "enqueue"]),
         draftJson: tool.schema.string().optional(), key: tool.schema.string().optional(),
         digest: tool.schema.string().optional(), approval: tool.schema.string().optional(),
       },
       async execute(args, context) {
-        const queue = bounded(context, !["prepare", "preview"].includes(args.action));
+        const queue = bounded(context, args.action !== "preview");
         if (args.action === "prepare") {
           const input = JSON.parse(args.draftJson ?? "{}") as DraftInput & {verificationRequest?: VerificationSelectionRequest};
           invariant(Number(input.contract?.schemaVersion) === 10 && !Object.hasOwn(input.contract, "adaptation") &&
             input.verificationRequest?.version === 1 && typeof input.planningHead === "string",
           "V10 preparation requires an unbound contract, exact verification request and fixed planning HEAD");
-          const stored = readStoredProjectProfile(queue.storage.root);
-          invariant(stored && stored.profile.status === "available" && stored.profile.inputs.complete,
+          const refreshed = refreshProjectProfile({targetDirectory: queue.storage.root,
+            level: "configuration", environment: process.env});
+          invariant(refreshed.profile.status === "available" && refreshed.profile.inputs.complete,
             "Configuration profile is unavailable or incomplete");
-          const profile = stored.profile;
+          const profile = refreshed.profile;
           assertProjectProfilePlanningHead(profile, input.planningHead);
           const path = "automation/project-verification-policy.json";
           const policy = JSON.parse(git(queue.storage.root, ["show", `${input.planningHead}:${path}`])) as ProjectVerificationPolicy;
