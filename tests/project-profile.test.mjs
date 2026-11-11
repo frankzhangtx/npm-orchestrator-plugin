@@ -223,6 +223,21 @@ test('configuration profile captures actual markers without running tests or tru
     const changedSelection=selectTaskVerification(result,policy,{...selectionRequest,
       criteria:[{...selectionRequest.criteria[0],filter:'example.AnswerTest.other'}]},planningHead);
     assert.equal(changedSelection.cache.status,'fresh');
+    const changedPolicy=selectTaskVerification(result,{...policy,buildMode:'compatible'},selectionRequest,planningHead);
+    assert.equal(changedPolicy.cache.status,'fresh');
+    const changedFacts=structuredClone(result);
+    changedFacts.inputs.sha256='b'.repeat(64);
+    changedFacts.inputsSha256=changedFacts.inputs.sha256;
+    assert.equal(selectTaskVerification(changedFacts,policy,selectionRequest,planningHead).cache.status,'fresh');
+    const child=spawnSync(process.execPath,['--input-type=module','-e',
+      "import{selectTaskVerification}from'./dist/index.js';let s='';for await(const c of process.stdin)s+=c;const [p,q,r,h]=JSON.parse(s);process.stdout.write(selectTaskVerification(p,q,r,h).cache.status);"],
+    {cwd:process.cwd(),input:JSON.stringify([result,policy,selectionRequest,planningHead]),encoding:'utf8'});
+    assert.equal(child.status,0,child.stderr);
+    assert.equal(child.stdout,'fresh','another process must not reuse this process diagnostic plan');
+    for(let index=0;index<65;index++)
+      assert.equal(selectTaskVerification(result,policy,selectionRequest,index.toString(16).padStart(40,'0')).cache.status,'fresh');
+    assert.equal(selectTaskVerification(result,policy,selectionRequest,planningHead).cache.status,'fresh',
+      'the bounded cache must evict an older plan');
     const suggested=suggestProjectVerificationPolicy(result,selectionRequest);
     assert.equal(suggested.authority,'none');
     assert.equal(suggested.status,'requiresReview');
@@ -391,8 +406,9 @@ test('configuration profile captures actual markers without running tests or tru
       assert.equal(invalid.status,'probeFailed');
       assert(invalid.diagnostics.some(item=>item.code==='CONFIGURATION_OUTPUT_INVALID'));
     }
+    let configurationCalls=0;
     const graphOptions={targetDirectory:root,level:'graph',fingerprintKey:'k'.repeat(64),
-      runProcess:()=>({status:0,stdout:[runtime,model,features].join('\n'),stderr:'',error:null})};
+      runProcess:()=>{configurationCalls++;return {status:0,stdout:[runtime,model,features].join('\n'),stderr:'',error:null};}};
     const noEntry=inspectProjectProfile(graphOptions);
     assert.equal(noEntry.graph,null);
     assert(noEntry.diagnostics.some(item=>item.code==='GRAPH_ENTRIES_REQUIRED'));
@@ -412,6 +428,7 @@ test('configuration profile captures actual markers without running tests or tru
     assert.equal(graphed.execution.taskActionsExecuted,false);
     const storedGraph=()=>({result:{ok:true,error:null,outputSha256:'f'.repeat(64)},
       entries:[':app:testDebugUnitTest'],nodes:[{task:':app:testDebugUnitTest',test:true}],unknown:[]});
+    const beforeGraphRefresh=configurationCalls;
     assert.equal(refreshProjectProfile({...graphOptions,entries:[':app:testDebugUnitTest'],
       runGraphAnalysis:storedGraph}).status,'new');
     const reused=inspectProjectProfile({...graphOptions,entries:[':app:testDebugUnitTest'],
@@ -419,6 +436,7 @@ test('configuration profile captures actual markers without running tests or tru
     assert.equal(reused.cache.graph,'reused');
     assert.equal(reused.graph.status,'available');
     assert.equal(reused.execution.taskActionsExecuted,false);
+    assert.equal(configurationCalls,beforeGraphRefresh+2,'both graph refresh and reuse must probe fresh configuration facts');
     assert.equal(refreshProjectProfile({...graphOptions,entries:[':app:testDebugUnitTest'],
       runGraphAnalysis:()=>{throw new Error('same graph must be reused');}}).status,'unchanged');
     const unchangedBuild=readFileSync(join(root,'app/build.gradle'),'utf8');
