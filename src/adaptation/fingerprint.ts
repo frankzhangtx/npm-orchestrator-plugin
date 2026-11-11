@@ -342,10 +342,28 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
         add(label, plugin.artifactPath, true);
       } catch { unknown.add(`plugin-artifact-unavailable:${plugin.id}`); }
     }
-    for (const name of ["gradle.properties", "init.gradle", "init.gradle.kts"]) add(`gradle-user-home/${name}`, join(home, name), true);
+    const addUserInit = (label: string, full: string): void => {
+      add(label, full, true);
+      if (!existsSync(full)) return;
+      try {
+        const stats = lstatSync(full);
+        if (!stats.isFile() || stats.isSymbolicLink() || stats.size > 16 * 1024 * 1024) return;
+        const source = readFileSync(full, "utf8");
+        // The init script bytes are bound, but its own reads are not. Reject
+        // supported-looking and dynamic reads until an adapter binds them.
+        if (/\b(?:System\.getenv|System\.getProperty|providers\.environmentVariable|file|File|files|fileTree|flatDir|mavenLocal|readText|readBytes|inputStream|load)\s*\(|\bapply\s*(?:\(|from\s*:)/.test(source))
+          unknown.add(`user-init-indirect-input:${label}`);
+      } catch { unknown.add(`user-init-unreadable:${label}`); }
+    };
+    add("gradle-user-home/gradle.properties", join(home, "gradle.properties"), true);
+    for (const name of ["init.gradle", "init.gradle.kts"]) addUserInit(`gradle-user-home/${name}`, join(home, name));
     const init = join(home, "init.d");
     try {
-      if (existsSync(init)) for (const name of readdirSync(init).filter(f => /\.gradle(?:\.kts)?$/.test(f)).sort()) add(`gradle-user-home/init.d/${name}`, join(init, name), true);
+      if (existsSync(init)) {
+        if (lstatSync(init).isSymbolicLink() || !lstatSync(init).isDirectory()) unknown.add("user-init-inventory-unsafe");
+        else for (const name of readdirSync(init).filter(f => /\.gradle(?:\.kts)?$/.test(f)).sort())
+          addUserInit(`gradle-user-home/init.d/${name}`, join(init, name));
+      }
     } catch { unknown.add("user-init-inventory-incomplete"); }
     for (const name of ["JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT"] as const) {
       const location = options.environment[name];

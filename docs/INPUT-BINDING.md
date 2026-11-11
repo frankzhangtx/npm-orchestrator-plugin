@@ -18,6 +18,7 @@ evidence before they can join the supported model.
 | Direct `file('path').readText()` / `file('path').readBytes()` | Exact declared repository-relative ordinary file, plus script bytes | Add that file to `automation/project-inputs.json`; missing files and links remain blocked |
 | Explicitly declared environment keys | Key must exist; value enters HMAC only | Supply the missing value in the execution environment and refresh |
 | Observed plugin JARs, JVM/SDK metadata | Artifact bytes or selected metadata are reread | Refresh after restoring/replacing the relevant artifact or environment |
+| Gradle user init scripts | Script names and bytes are bound | Direct or indirect reads recognized in these scripts remain unsupported until an adapter binds their inputs |
 
 The direct file-read form above is deliberately limited: an unqualified Gradle
 `file` call, an uninterpolated literal path, and a parameter-free `readText` or

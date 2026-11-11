@@ -17,7 +17,8 @@ test('input diagnostics distinguish supported declarations from unsupported dyna
     writeFileSync(join(root,'settings.gradle'),"include ':app'\n");
     writeFileSync(join(root,'app/build.gradle'),"plugins { id 'com.android.library' }\n");
     writeFileSync(join(root,'private/token.txt'),'private-value');
-    const inspect=()=>inspectProjectProfile({targetDirectory:root,level:'static',environment:{},fingerprintKey:'k'.repeat(64)});
+    const environment={};
+    const inspect=()=>inspectProjectProfile({targetDirectory:root,level:'static',environment,fingerprintKey:'k'.repeat(64)});
     writeFileSync(join(root,'build.gradle'),"def token = file('private/token.txt').readText()\n");
     const undeclared=inspect();
     assert(undeclared.diagnostics.some(item=>item.code==='INPUT_DECLARATION_REQUIRED'&&
@@ -30,6 +31,13 @@ test('input diagnostics distinguish supported declarations from unsupported dyna
     assert(dynamic.diagnostics.some(item=>item.code==='INPUT_MODEL_UNSUPPORTED'&&item.status==='unsupported'&&
       item.nextAction.includes('adapter')));
     assert.equal(dynamic.diagnostics.some(item=>item.code==='INPUT_DECLARATION_REQUIRED'),false);
+    writeFileSync(join(root,'build.gradle'),"plugins { id 'com.android.library' }\n");
+    const home=join(root,'gradle-home');mkdirSync(join(home,'init.d'),{recursive:true});
+    environment.GRADLE_USER_HOME=home;
+    writeFileSync(join(home,'init.d/private.gradle'),"def hidden = file('/tmp/private-token').readText()\n");
+    const init=inspect();
+    assert.equal(init.inputs.complete,false);
+    assert(init.diagnostics.some(item=>item.code==='INPUT_MODEL_UNSUPPORTED'&&item.status==='unsupported'));
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 

@@ -260,7 +260,7 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
       "Project inputs changed during graph inspection.", "Refresh the profile and reanalyze the graph."));
   }
   if (!inputs.complete) {
-    const unsupported = inputs.unknownInputs.filter(input => /^(?:dynamic-|configuration-file-read:|applied-script-unbound:|external-applied-script:|unbound-system-property:|unbound-maven-local:)/.test(input));
+    const unsupported = inputs.unknownInputs.filter(input => /^(?:dynamic-|configuration-file-read:|applied-script-unbound:|external-applied-script:|unbound-system-property:|unbound-maven-local:|user-init-indirect-input:)/.test(input));
     const declarations = inputs.unknownInputs.filter(input => input.startsWith("undeclared-literal-file-read:"));
     const unresolved = inputs.unknownInputs.filter(input => !unsupported.includes(input) && !declarations.includes(input));
     if (unsupported.length) diagnostics.push(diagnostic("INPUT_MODEL_UNSUPPORTED", "unsupported",

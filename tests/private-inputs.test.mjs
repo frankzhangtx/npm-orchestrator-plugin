@@ -50,6 +50,34 @@ test('declared literal file reads close only the exact bounded input and still d
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 
+test('Gradle user init inventory binds script changes but rejects indirect reads',()=>{
+  const base=mkdtempSync(join(tmpdir(),'gradle-user-init-input-'));
+  const root=join(base,'project'),home=join(base,'gradle-home');
+  try {
+    mkdirSync(root);mkdirSync(join(home,'init.d'),{recursive:true});
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    writeFileSync(join(root,'settings.gradle'),"rootProject.name='init-input'\n");
+    const binding=()=>projectInputBinding({gitRoot:root,buildRoot:root,
+      environment:{GRADLE_USER_HOME:home},fingerprintKey:'k'.repeat(64)});
+    const empty=binding();
+    assert.equal(empty.complete,true,JSON.stringify(empty.unknownInputs));
+    const init=join(home,'init.d/override.gradle');
+    writeFileSync(init,"allprojects { version='one' }\n");
+    const benign=binding();
+    assert.equal(benign.complete,true,JSON.stringify(benign.unknownInputs));
+    assert.notEqual(benign.sha256,empty.sha256,'new init script changes the inventory');
+    writeFileSync(init,"allprojects { version='two' }\n");
+    assert.notEqual(binding().sha256,benign.sha256,'init bytes are reread');
+    writeFileSync(init,"def privateValue = file('/tmp/private-token').readText()\n");
+    const unsafe=binding();
+    assert.equal(unsafe.complete,false);
+    assert(unsafe.unknownInputs.includes('user-init-indirect-input:gradle-user-home/init.d/override.gradle'));
+    assert.equal(JSON.stringify(unsafe).includes('/tmp/private-token'),false);
+    unlinkSync(init);
+    assert.equal(binding().sha256,empty.sha256,'removing the script restores the original inventory');
+  }finally{rmSync(base,{recursive:true,force:true});}
+});
+
 test('declared private values never enter a public fallback fingerprint when its HMAC key is unavailable',()=>{
   const root=mkdtempSync(join(tmpdir(),'private-input-binding-'));
   try {
