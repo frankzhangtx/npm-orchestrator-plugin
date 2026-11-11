@@ -93,7 +93,9 @@ export class QueueExecutor {
     recheckProjectProfileInputs(stored.profile, this.approvalEnvironment);
   }
   private async runStageScript(root: string, name: string, args: string[]): Promise<void> {
-    this.assertAdaptationFresh();
+    // An approved abort archives the candidate and releases its workspace.
+    // Input drift must continue to block execution, but cannot block cleanup.
+    if (this.run.kind !== "abort") this.assertAdaptationFresh();
     await script(root, name, args, this.run.id);
   }
   private workspace(): Workspace { return readJson<Workspace>(this.workspacePath); }

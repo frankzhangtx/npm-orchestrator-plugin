@@ -48,7 +48,7 @@ test(v10Bootstrap ? 'real Android V10 queue bootstraps a reviewed policy candida
   v10PrivateStale ? 'real Android V10 queue refuses changed declared private input before Coder' :
   v10ScriptEnv ? 'real Android V10 queue refuses changed script-read environment input before Coder' :
   v10StageDrift ? 'real Android V10 blocks private input drift between RED and GREEN' :
-  v10ReviewDrift ? 'real Android V10 refuses changed private input during reviewer recovery' :
+  v10ReviewDrift ? 'real Android V10 refuses drifted reviewer recovery but permits approved archival' :
   v10ReviewTamper ? 'real Android V10 refuses stale Worker-stop evidence for reviewer recovery' :
   v10ReviewKill ? 'real Android V10 resumes independent Review after a supervised Worker is killed' :
   v10KillRevisionTamper ? 'real Android V10 refuses a killed Coder revision with stale stop evidence' :
@@ -343,8 +343,25 @@ else process.exit(4);
           assert(readFileSync(redPath).equals(redBefore));
           assert(readFileSync(readyPath).equals(readyBefore));
           assert.equal(command(f.root,['rev-parse','main']),baseline);
+          const callsPath=join(f.base,'model-fixture-calls.jsonl');
+          const callsBefore=readFileSync(callsPath);
+          f.queue.request(stopped.item.key,'abort',f.config.approvalPhrases.abort);
+          const archived=await run(f,{timeoutMs:300000});
+          write(f.base,'abort.log',archived.output);
+          assert.equal(archived.item.state,'ABORTED',archived.output+archived.item.waitingReason);
+          assert.equal(f.queue.storage.read().active,null);
+          assert.equal(existsSync(stopped.item.taskRoot),false);
+          assert(readFileSync(redPath).equals(redBefore));
+          assert(readFileSync(readyPath).equals(readyBefore));
+          assert(readFileSync(callsPath).equals(callsBefore),'archival must not invoke another model');
+          const abort=JSON.parse(readFileSync(join(f.queue.storage.runtime,'evidence/TASK-REAL-A/abort.json')));
+          assert(abort.recoveryCommit,'approved archival must retain the interrupted candidate');
+          assert.equal(abort.pushed,false);
+          assert.equal(command(f.root,['rev-parse','main']),baseline);
+          assert.equal(command(f.root,['status','--porcelain']),'');
           write(f.base,'summary.json',JSON.stringify({baseline,workerKilled:true,
-            phase:'review',changedPrivateInputRejected:true,state:'BLOCKED',active:null,
+            phase:'review',changedPrivateInputRejected:true,approvedAbortCompleted:true,
+            sealedEvidenceUnchanged:true,recoveryCommit:abort.recoveryCommit,state:'ABORTED',active:null,
             head:baseline,pushed:false},null,2)+'\n');
           return;
         }
