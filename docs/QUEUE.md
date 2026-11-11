@@ -90,10 +90,16 @@ Repository-required lint or device coverage must be explicit. Unknown coverage
 blocks; no consumer/module/full-suite fallback or automatic variant expansion is
 permitted. Generated tests must stay within the approved behavioral scope.
 
-Before the proposal question, call intake action `preview` with `draftJson`
-containing `{contract, planningHead}` (CLI: `queue preview <directory> <input.json>`).
-It reads configuration at that exact commit, runs no Gradle, and neither writes
-a draft nor consumes an approval receipt. Display its tasks, filters, variants,
+Before the proposal question, a configuration-ready Android task calls intake
+action `prepare` with an unbound V10 contract and `draftJson` containing
+`{contract, planningHead, verificationRequest}`. The tool reuses a still-current
+configuration profile or refreshes diagnostics while the queue is idle; it
+returns the completed adaptation snapshot and the same bounded preview checks.
+Existing V9 and nonadaptive contracts call intake action `preview` with
+`{contract, planningHead}` (CLI: `queue preview <directory> <input.json>`).
+Both paths read configuration at the exact commit, run no behavior tests, and
+neither write a draft nor consume an approval receipt. Display the returned
+tasks, filters, variants,
 modules and necessary dependency compilation. Draft seals this computed plan and
 configuration hash into its digest. Enqueue rejects a changed preview/configuration.
 Old stored drafts have no added fields and retain their original digest/approval.

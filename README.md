@@ -748,6 +748,15 @@ returns immediately. Queue controls manage status, durable notifications,
 pausing, recovery, revalidation and local integration through the same executor.
 Planner has no direct read/edit/Bash permission over the active Coder checkout.
 
+For a configuration-ready Android verification request, intake `prepare` takes
+an unbound V10 contract, the fixed planning HEAD and the exact
+`verificationRequest`. It reuses a current configuration profile, or refreshes
+diagnostic evidence while the queue is idle, then returns the completed
+adaptation snapshot and bounded verification preview. Preparation does not
+create a draft, consume an approval or run behavior tests. A stale profile
+cannot be refreshed during active queue work; the Planner must wait for an
+idle refresh or plan from a profile that still matches the current inputs.
+
 The earlier mutating-wrapper **NO-GO** decision is superseded for these bounded
 1.0.0 queue tools. The host's completed `question` hook must return the selected
 single-choice answer. A one-use receipt binds session/message, question call,

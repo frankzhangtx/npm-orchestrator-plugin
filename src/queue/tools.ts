@@ -5,9 +5,9 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { refreshProjectProfile } from "../adaptation/profile-store.js";
+import { readStoredProjectProfile, refreshProjectProfile } from "../adaptation/profile-store.js";
 import { profileFactsSha256, selectTaskVerification, type ProjectVerificationPolicy, type VerificationSelectionRequest } from "../adaptation/policy.js";
-import { assertProjectProfilePlanningHead } from "../adaptation/fingerprint.js";
+import { assertProjectProfilePlanningHead, recheckProjectProfileInputs } from "../adaptation/fingerprint.js";
 import { gradleBuildRoot } from "../installer/project-capabilities.js";
 import { installationDoctorChecks } from "../doctor/index.js";
 import { git, invariant } from "./storage.js";
@@ -71,11 +71,18 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
           invariant(Number(input.contract?.schemaVersion) === 10 && !Object.hasOwn(input.contract, "adaptation") &&
             input.verificationRequest?.version === 1 && typeof input.planningHead === "string",
           "V10 preparation requires an unbound contract, exact verification request and fixed planning HEAD");
-          const refreshed = refreshProjectProfile({targetDirectory: queue.storage.root,
-            level: "configuration", environment: process.env});
-          invariant(refreshed.profile.status === "available" && refreshed.profile.inputs.complete,
+          const stored = readStoredProjectProfile(queue.storage.root);
+          let profile = stored?.profile;
+          let reusable = profile?.status === "available" && profile.inputs.complete &&
+            ["configuration", "graph"].includes(profile.evidenceLevel);
+          if (reusable) try {
+            recheckProjectProfileInputs(profile!, process.env);
+            assertProjectProfilePlanningHead(profile!, input.planningHead);
+          } catch { reusable = false; }
+          if (!reusable) profile = refreshProjectProfile({targetDirectory: queue.storage.root,
+            level: "configuration", environment: process.env}).profile;
+          invariant(profile?.status === "available" && profile.inputs.complete,
             "Configuration profile is unavailable or incomplete");
-          const profile = refreshed.profile;
           assertProjectProfilePlanningHead(profile, input.planningHead);
           const path = "automation/project-verification-policy.json";
           const policy = JSON.parse(git(queue.storage.root, ["show", `${input.planningHead}:${path}`])) as ProjectVerificationPolicy;

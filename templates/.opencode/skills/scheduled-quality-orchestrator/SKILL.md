@@ -41,7 +41,8 @@ question requirements below remain in force.
    contract; refresh the snapshot and profile when inputs changed. Do not use
    V9 as a fallback for adaptive Android tasks. For existing V9 or nonadaptive
    contracts, call intake action `preview` with `{contract, planningHead}`.
-   `prepare` refreshes configuration diagnostics in the current Planner process;
+   `prepare` reuses a still-current configuration profile or refreshes
+   diagnostics in the current Planner process when the queue is idle;
    `preview` is read-only. Neither runs behavior tests or consumes approval.
    Display exact modules, variants,
    tasks, filters and necessary dependency compilation. Baseline tests default
