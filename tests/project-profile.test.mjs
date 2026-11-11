@@ -8,6 +8,31 @@ import { inspectProjectProfile, planTaskVerification, resolveStructuredGradleCom
 import { projectIdentity } from '../dist/adaptation/fingerprint.js';
 
 const sha='a'.repeat(64);
+
+test('input diagnostics distinguish supported declarations from unsupported dynamic reads',()=>{
+  const root=mkdtempSync(join(tmpdir(),'profile-input-remediation-'));
+  try {
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    mkdirSync(join(root,'app'));mkdirSync(join(root,'private'));mkdirSync(join(root,'automation'));
+    writeFileSync(join(root,'settings.gradle'),"include ':app'\n");
+    writeFileSync(join(root,'app/build.gradle'),"plugins { id 'com.android.library' }\n");
+    writeFileSync(join(root,'private/token.txt'),'private-value');
+    const inspect=()=>inspectProjectProfile({targetDirectory:root,level:'static',environment:{},fingerprintKey:'k'.repeat(64)});
+    writeFileSync(join(root,'build.gradle'),"def token = file('private/token.txt').readText()\n");
+    const undeclared=inspect();
+    assert(undeclared.diagnostics.some(item=>item.code==='INPUT_DECLARATION_REQUIRED'&&
+      item.nextAction.includes('automation/project-inputs.json')));
+    writeFileSync(join(root,'automation/project-inputs.json'),JSON.stringify({version:1,files:['private/token.txt'],environmentKeys:[]}));
+    assert.equal(inspect().inputs.complete,true);
+    writeFileSync(join(root,'build.gradle'),"def token = System.getenv(keyFromPlugin)\n");
+    const dynamic=inspect();
+    assert.equal(dynamic.inputs.complete,false);
+    assert(dynamic.diagnostics.some(item=>item.code==='INPUT_MODEL_UNSUPPORTED'&&item.status==='unsupported'&&
+      item.nextAction.includes('adapter')));
+    assert.equal(dynamic.diagnostics.some(item=>item.code==='INPUT_DECLARATION_REQUIRED'),false);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
 const profile=()=>({version:1,generatedAt:'2026-10-28T00:00:00.000Z',requestedLevel:'static',evidenceLevel:'static',
   status:'available',project:{gitRoot:'/tmp/example',buildRoot:'/tmp/example',identity:'git:/tmp/example'},
   installation:{state:'absent',health:'notInstalled',version:null,diagnostics:[]},

@@ -259,9 +259,20 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
     diagnostics.push(diagnostic("GRAPH_INPUT_CHANGED", "stale",
       "Project inputs changed during graph inspection.", "Refresh the profile and reanalyze the graph."));
   }
-  if (!inputs.complete) diagnostics.push(diagnostic("INPUT_BINDING_INCOMPLETE", "unknown",
-    `Project inputs could not be fully bound: ${inputs.unknownInputs.join(", ").slice(0, 1000)}`,
-    "Declare or resolve the unknown build inputs and refresh the profile."));
+  if (!inputs.complete) {
+    const unsupported = inputs.unknownInputs.filter(input => /^(?:dynamic-|configuration-file-read:|applied-script-unbound:|external-applied-script:|unbound-system-property:|unbound-maven-local:)/.test(input));
+    const declarations = inputs.unknownInputs.filter(input => input.startsWith("undeclared-literal-file-read:"));
+    const unresolved = inputs.unknownInputs.filter(input => !unsupported.includes(input) && !declarations.includes(input));
+    if (unsupported.length) diagnostics.push(diagnostic("INPUT_MODEL_UNSUPPORTED", "unsupported",
+      `Build reads outside the supported input model: ${unsupported.join(", ").slice(0, 1000)}`,
+      "Use an adapter that binds these exact reads, or explicitly revise the build to a supported input form; a file/environment declaration alone cannot authorize dynamic inputs. See docs/INPUT-BINDING.md."));
+    if (declarations.length) diagnostics.push(diagnostic("INPUT_DECLARATION_REQUIRED", "unknown",
+      `Direct literal file reads need exact declarations: ${declarations.join(", ").slice(0, 1000)}`,
+      "Add the repository-relative ordinary files used by direct file('...').readText()/readBytes() calls to automation/project-inputs.json files, then refresh. Restore missing files first; declarations do not authorize other reads."));
+    if (unresolved.length) diagnostics.push(diagnostic("INPUT_BINDING_INCOMPLETE", "unknown",
+      `Required input bindings are unavailable: ${unresolved.join(", ").slice(0, 1000)}`,
+      "Restore or correct the listed files, environment keys, declaration or probe evidence, then refresh the profile. Keep unbound inputs blocked; refreshing alone does not resolve missing inputs."));
+  }
   let identity = `unresolved:${sha(resolve(options.targetDirectory))}`;
   if (root && buildRoot) {
     try { identity = projectIdentity(root, buildRoot); }

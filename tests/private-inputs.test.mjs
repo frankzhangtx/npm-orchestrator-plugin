@@ -5,7 +5,50 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {projectInputBinding} from '../dist/adaptation/fingerprint.js';
+import {projectInputBinding,recheckProjectProfileInputs} from '../dist/adaptation/fingerprint.js';
+
+test('declared literal file reads close only the exact bounded input and still detect drift',()=>{
+  const root=mkdtempSync(join(tmpdir(),'declared-literal-input-'));
+  try {
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    mkdirSync(join(root,'automation'));mkdirSync(join(root,'private'));
+    writeFileSync(join(root,'settings.gradle'),"rootProject.name='literal-input'\n");
+    writeFileSync(join(root,'build.gradle'),"def token = file('private/token.txt').readText()\n");
+    writeFileSync(join(root,'private/token.txt'),'first-private-value');
+    const declaration=files=>writeFileSync(join(root,'automation/project-inputs.json'),JSON.stringify({version:1,
+      files,environmentKeys:['ORCHESTRATOR_PRIVATE_TOKEN']}));
+    const environment={ORCHESTRATOR_PRIVATE_TOKEN:'first-private-environment'};
+    const binding=()=>projectInputBinding({gitRoot:root,buildRoot:root,environment});
+    assert.equal(binding().complete,false,'a literal configuration read requires an exact declaration');
+    declaration(['private/wrong.txt']);
+    assert.equal(binding().complete,false,'another declared path cannot discharge this read');
+    declaration(['private/token.txt']);
+    const approved=binding();
+    assert.equal(approved.complete,true,JSON.stringify(approved.unknownInputs));
+    assert.equal(JSON.stringify(approved).includes('first-private-value'),false);
+    assert.equal(JSON.stringify(approved).includes('first-private-environment'),false);
+    const profile={project:{gitRoot:root,buildRoot:root},inputInvocation:{entries:[],gradleArguments:[]},
+      inputsSha256:approved.sha256};
+    assert.equal(recheckProjectProfileInputs(profile,environment).sha256,approved.sha256);
+    writeFileSync(join(root,'private/token.txt'),'changed-private-value');
+    assert.throws(()=>recheckProjectProfileInputs(profile,environment),/inputs changed/);
+    assert.throws(()=>recheckProjectProfileInputs(profile,{ORCHESTRATOR_PRIVATE_TOKEN:'changed'}),/inputs changed/);
+    writeFileSync(join(root,'build.gradle'),"def token = file('private/token.txt').readBytes()\ndef other = file(pathFromPlugin).readText()\n");
+    assert.equal(binding().complete,false,'declaring one input cannot discharge a separate dynamic read');
+    writeFileSync(join(root,'build.gradle'),"def token = System.getenv(keyFromPlugin)\n");
+    assert(binding().unknownInputs.includes('dynamic-environment-read:build.gradle'));
+    writeFileSync(join(root,'build.gradle'),"def token = file('private/token.txt').readBytes()\n");
+    assert.equal(binding().complete,true);
+    unlinkSync(join(root,'private/token.txt'));
+    assert.equal(binding().complete,false,'missing declared input remains blocked');
+    writeFileSync(join(root,'private/other.txt'),'other');
+    symlinkSync(join(root,'private/other.txt'),join(root,'private/token.txt'));
+    assert.equal(binding().complete,false,'a declaration cannot approve a symlink');
+    unlinkSync(join(root,'private/token.txt'));writeFileSync(join(root,'private/token.txt'),'regular');
+    writeFileSync(join(root,'automation/project-inputs.json'),'{"version":1,"files":["private/token.txt"],"environmentKeys":[],"trustAll":true}');
+    assert.equal(binding().complete,false,'a malformed declaration cannot discharge the read');
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
 
 test('declared private values never enter a public fallback fingerprint when its HMAC key is unavailable',()=>{
   const root=mkdtempSync(join(tmpdir(),'private-input-binding-'));

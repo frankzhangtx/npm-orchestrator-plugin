@@ -92,7 +92,7 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
   if (!options.buildRoot) unknown.add("build-root-unavailable");
   // An unbound report is diagnostic only. Never hash secrets with a public fallback key.
   const hmac = createHmac("sha256", key ?? "unbound-project-profile-no-secret-inputs");
-  hmac.update(JSON.stringify({ version: 3, adapter: adapterImplementationDigest(), entries: options.entries ?? [],
+  hmac.update(JSON.stringify({ version: 4, adapter: adapterImplementationDigest(), entries: options.entries ?? [],
     args: key ? options.gradleArguments ?? [] : [], runtime: key ? options.runtime ?? null : null }));
   const add = (label: string, full: string, secret = false) => {
     files.add(label);
@@ -111,6 +111,42 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
   };
   if (options.gitRoot && options.buildRoot) {
     const root = realpathSync(options.gitRoot), buildRoot = realpathSync(options.buildRoot);
+    const declaredFiles = new Set<string>();
+    const declaration = "automation/project-inputs.json";
+    const declarationFile = join(root, declaration);
+    add(declaration, declarationFile);
+    if (existsSync(declarationFile)) {
+      try {
+        if (!regularInput(root, declaration) || lstatSync(declarationFile).size > 64 * 1024)
+          throw new Error("unsafe declaration");
+        const parsed: unknown = JSON.parse(readFileSync(declarationFile, "utf8"));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid declaration");
+        const input = parsed as Record<string, unknown>;
+        if (Object.keys(input).sort().join(",") !== "environmentKeys,files,version" || input.version !== 1 ||
+            !Array.isArray(input.files) || input.files.length > 64 ||
+            !Array.isArray(input.environmentKeys) || input.environmentKeys.length > 64 ||
+            input.files.some(file => typeof file !== "string" || !file || file.length > 512 || file.startsWith("/") || file.includes("\\") ||
+              file.split("/").some(part => !part || part === "." || part === "..")) ||
+            input.environmentKeys.some(name => typeof name !== "string" || !/^[A-Z_][A-Z0-9_]{0,127}$/.test(name)) ||
+            new Set(input.files).size !== input.files.length ||
+            new Set(input.environmentKeys).size !== input.environmentKeys.length)
+          throw new Error("invalid declaration");
+        for (const file of input.files as string[]) {
+          if (!regularInput(root, file) || !existsSync(join(root, file))) unknown.add(`declared-private-file-unavailable:${file}`);
+          else {
+            add(`declared-private:${file}`, join(root, file), true);
+            declaredFiles.add(file);
+          }
+        }
+        for (const name of input.environmentKeys as string[]) {
+          if (!environmentKeys.includes(name)) environmentKeys.push(name);
+          const value = options.environment[name];
+          if (value === undefined) unknown.add(`declared-environment-unavailable:${name}`);
+          else if (key) hmac.update(`\0declared-environment:${name}\0${value}`);
+          else { unknown.add("private-input-binding-unavailable"); hmac.update(`\0declared-environment:${name}\0unbound`); }
+        }
+      } catch { unknown.add("project-input-declaration-invalid"); }
+    }
     try {
       const all = [...new Set(git(root, ["ls-files", "-co", "--exclude-standard", "-z"]).split("\0").filter(Boolean))].sort();
       const model = options.capabilities;
@@ -253,7 +289,17 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
           if (/\b(?:System\.getenv|providers\.environmentVariable)\s*\(/.test(text.replace(literalEnvironment, "")))
             unknown.add(`dynamic-environment-read:${file}`);
           if (/\bSystem\.getProperty\s*\(/.test(text)) unknown.add(`unbound-system-property:${file}`);
-          if (/\b(?:file|File)\(\s*(?!["'\s])[^)]/.test(text) || /\b(?:readText|readBytes|inputStream|load)\s*\(/.test(text))
+          // Only this direct, parameter-free Gradle file read can be discharged
+          // by a declaration. Do not mask other reads or infer dynamic targets.
+          const remainingReads = text.replace(/(?<![\w$.])file\s*\(\s*(["'])([^"'\\\r\n${}]+)\1\s*\)\s*\.\s*(?:readText|readBytes)\s*\(\s*\)/g,
+            (expression: string, _quote: string, literal: string) => {
+              const full = resolve(join(root, file, ".."), literal);
+              const name = relative(root, full).split(sep).join("/");
+              if (!regularInput(root, name)) return expression;
+              if (!declaredFiles.has(name)) unknown.add(`undeclared-literal-file-read:${file}`);
+              return "";
+            });
+          if (/\b(?:file|File)\(\s*(?!["'\s])[^)]/.test(remainingReads) || /\b(?:readText|readBytes|inputStream|load)\s*\(/.test(remainingReads))
             unknown.add(`configuration-file-read:${file}`);
           const literalApply = /\bapply\s*(?:\(\s*from\s*=\s*|from\s*:)\s*["']([^"'\r\n]+)["']\s*\)?/g;
           for (const match of text.matchAll(literalApply)) {
@@ -278,38 +324,6 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
     for (const name of ["automation/project-verification-policy.json", "automation/build-task-policy.json",
       "automation/project-policy-automation.json"])
       add(name, join(root, name));
-    const declaration = "automation/project-inputs.json";
-    const declarationFile = join(root, declaration);
-    add(declaration, declarationFile);
-    if (existsSync(declarationFile)) {
-      try {
-        if (!regularInput(root, declaration) || lstatSync(declarationFile).size > 64 * 1024)
-          throw new Error("unsafe declaration");
-        const parsed: unknown = JSON.parse(readFileSync(declarationFile, "utf8"));
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid declaration");
-        const input = parsed as Record<string, unknown>;
-        if (Object.keys(input).sort().join(",") !== "environmentKeys,files,version" || input.version !== 1 ||
-            !Array.isArray(input.files) || input.files.length > 64 ||
-            !Array.isArray(input.environmentKeys) || input.environmentKeys.length > 64 ||
-            input.files.some(file => typeof file !== "string" || !file || file.length > 512 || file.startsWith("/") || file.includes("\\") ||
-              file.split("/").some(part => !part || part === "." || part === "..")) ||
-            input.environmentKeys.some(name => typeof name !== "string" || !/^[A-Z_][A-Z0-9_]{0,127}$/.test(name)) ||
-            new Set(input.files).size !== input.files.length ||
-            new Set(input.environmentKeys).size !== input.environmentKeys.length)
-          throw new Error("invalid declaration");
-        for (const file of input.files as string[]) {
-          if (!regularInput(root, file) || !existsSync(join(root, file))) unknown.add(`declared-private-file-unavailable:${file}`);
-          else add(`declared-private:${file}`, join(root, file), true);
-        }
-        for (const name of input.environmentKeys as string[]) {
-          if (!environmentKeys.includes(name)) environmentKeys.push(name);
-          const value = options.environment[name];
-          if (value === undefined) unknown.add(`declared-environment-unavailable:${name}`);
-          else if (key) hmac.update(`\0declared-environment:${name}\0${value}`);
-          else { unknown.add("private-input-binding-unavailable"); hmac.update(`\0declared-environment:${name}\0unbound`); }
-        }
-      } catch { unknown.add("project-input-declaration-invalid"); }
-    }
     const home = options.environment.GRADLE_USER_HOME || join(homedir(), ".gradle");
     for (const plugin of options.runtime?.plugins ?? []) {
       if (!plugin.artifactSha256) continue;
