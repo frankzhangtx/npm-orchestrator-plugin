@@ -81,6 +81,8 @@ preserved-behavior, fixture, build, missing, skipped or undeclared failures.
 
 - [Queue and background execution](docs/QUEUE.md) — intake, scheduling,
   workspace/commit policies, acceptance, pause, capacity and recovery.
+- [Build input binding](docs/INPUT-BINDING.md) — supported inputs, exact
+  declarations, diagnostics, and drift checks.
 - [Migration guide](docs/MIGRATION.md) — choose the correct path for the
   `0.1.0` scaffold, a manually copied V3 setup, or a manifest-managed install.
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — diagnose CLI failures, resource
