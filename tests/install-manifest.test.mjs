@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
 
 import {
@@ -390,6 +391,31 @@ test("backs up existing files before publishing a prepared manifest", () => {
     assertManifestError("MANIFEST_EXISTS", () =>
       prepareInstallationBackup(plan),
     );
+  });
+});
+
+test("local package source preserves canonical manifest order during preparation", () => {
+  withTemporaryDirectory("orchestrator-manifest-local-source-", (directory) => {
+    const plan = fixedPlan(directory);
+    const packageRoot = join(directory, "candidate");
+    plan.manifest.package.source = {
+      kind: "local-tgz",
+      name: ORCHESTRATOR_PACKAGE_NAME,
+      version: ORCHESTRATOR_PACKAGE_VERSION,
+      artifact: join(directory, "candidate.tgz"),
+      sha256: "a".repeat(64),
+      sha512: "b".repeat(128),
+      packageRoot,
+      entry: pathToFileURL(join(packageRoot, "dist/opencode-plugin.js")).href,
+      files: {
+        "package.json": { sha256: "c".repeat(64), mode: 0o644 },
+        "dist/opencode-plugin.js": { sha256: "d".repeat(64), mode: 0o644 },
+      },
+    };
+    plan.manifestContent = JSON.stringify(plan.manifest, null, 2) + "\n";
+    const prepared = prepareInstallationBackup(plan);
+    assert.equal(prepared.manifestSha256, sha256(plan.manifestContent));
+    assert.deepEqual(readInstallationManifest(directory), plan.manifest);
   });
 });
 

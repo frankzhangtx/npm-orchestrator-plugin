@@ -1030,9 +1030,9 @@ function parseManifest(content: string): InstallationManifest {
   return {
     schemaVersion: INSTALLATION_MANIFEST_SCHEMA_VERSION,
     package: {
-      ...(value.package.source === undefined ? {} : { source: value.package.source as PackageSource }),
       name: value.package.name,
       version: value.package.version,
+      ...(value.package.source === undefined ? {} : { source: value.package.source as PackageSource }),
     },
     installation: {
       id: value.installation.id,
