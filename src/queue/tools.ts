@@ -1,10 +1,16 @@
 import { DELEGATION_ENV, type DelegationContext } from "./delegation.js";
 import { preauthorizedRevision } from "./revisions.js";
 import { tool, type ToolContext, type ToolDefinition } from "@opencode-ai/plugin";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readStoredProjectProfile } from "../adaptation/profile-store.js";
+import { profileFactsSha256, selectTaskVerification, type ProjectVerificationPolicy, type VerificationSelectionRequest } from "../adaptation/policy.js";
+import { assertProjectProfilePlanningHead } from "../adaptation/fingerprint.js";
 import { gradleBuildRoot } from "../installer/project-capabilities.js";
 import { installationDoctorChecks } from "../doctor/index.js";
-import { invariant } from "./storage.js";
+import { git, invariant } from "./storage.js";
 import { ApprovalLedger } from "./approvals.js";
 import { TaskQueue, publicRun, type DraftInput, type JobKind } from "./queue.js";
 import { serviceStatus, startService, stopService, wakeService } from "./service.js";
@@ -52,14 +58,58 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
       },
     }),
     android_orchestrator_intake: tool({
-      description: "Preview bounded verification at a fixed planningHead before proposal approval without changing the inbox, consuming approval or running Gradle. Then seal a proposal-approved contract and plan, or enqueue its exact reviewed digest and human-selected approvalText. Only the background scheduler starts execution.",
+      description: "Prepare a V10 adaptation contract or preview bounded verification at a fixed planningHead without approval or Gradle actions. Then seal a proposal-approved contract and plan, or enqueue its exact reviewed digest and human-selected approvalText.",
       args: {
-        action: tool.schema.enum(["preview", "draft", "enqueue"]),
+        action: tool.schema.enum(["prepare", "preview", "draft", "enqueue"]),
         draftJson: tool.schema.string().optional(), key: tool.schema.string().optional(),
         digest: tool.schema.string().optional(), approval: tool.schema.string().optional(),
       },
       async execute(args, context) {
-        const queue = bounded(context, args.action !== "preview");
+        const queue = bounded(context, !["prepare", "preview"].includes(args.action));
+        if (args.action === "prepare") {
+          const input = JSON.parse(args.draftJson ?? "{}") as DraftInput & {verificationRequest?: VerificationSelectionRequest};
+          invariant(Number(input.contract?.schemaVersion) === 10 && !Object.hasOwn(input.contract, "adaptation") &&
+            input.verificationRequest?.version === 1 && typeof input.planningHead === "string",
+          "V10 preparation requires an unbound contract, exact verification request and fixed planning HEAD");
+          const stored = readStoredProjectProfile(queue.storage.root);
+          invariant(stored && stored.profile.status === "available" && stored.profile.inputs.complete,
+            "Configuration profile is unavailable or incomplete");
+          const profile = stored.profile;
+          assertProjectProfilePlanningHead(profile, input.planningHead);
+          const path = "automation/project-verification-policy.json";
+          const policy = JSON.parse(git(queue.storage.root, ["show", `${input.planningHead}:${path}`])) as ProjectVerificationPolicy;
+          invariant(JSON.stringify(policy) === JSON.stringify(JSON.parse(readFileSync(`${queue.storage.root}/${path}`, "utf8"))),
+            "Project verification policy changed after planning");
+          const selected = selectTaskVerification(profile, policy, input.verificationRequest, input.planningHead);
+          invariant(selected.status === "readyForReview" && selected.proposal && selected.demand,
+            `Verification selection is blocked: ${selected.gaps.join(", ")}`);
+          const contract = structuredClone(input.contract);
+          const selectedTargets = selected.demand.targets.map(target => ({gradleTask: target.taskPath, filter: target.filter}));
+          invariant(JSON.stringify(contract.targetTests) === JSON.stringify(selectedTargets),
+            "Contract target tests differ from selected verification demand");
+          const behaviorKinds = [...new Set(selected.proposal.commands.filter(command => command.purpose === "behavior").map(command => command.kind))];
+          invariant(behaviorKinds.length === 1 && ["unit", "device"].includes(behaviorKinds[0]!),
+            "Verification kind is ambiguous");
+          const verificationKind = behaviorKinds[0] === "device" ? "device" : "jvm";
+          const adapter = verificationKind === "device" ? "android-instrumentation" : "jvm-test-listener";
+          invariant(profile.adapters.some(value => value.id === adapter && value.status === "available"),
+            "Selected verification adapter is unavailable");
+          const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+          const adaptation: Record<string, unknown> = {version: 1, profileSha256: profileFactsSha256(profile),
+            inputFingerprint: profile.inputsSha256, projectPolicy: policy, policySha256: hash(policy),
+            verificationPlanSha256: "", adapterIds: [adapter], taskKind: selected.demand.taskKind,
+            verificationKind, commands: selected.proposal.commands, commandsSha256: selected.proposal.commandsSha256};
+          contract.adaptation = adaptation;
+          const protocol = createRequire(import.meta.url)("../../templates/automation/verification/adaptation-contract.cjs") as
+            {verificationPlanDigest: (contract: Record<string, unknown>) => string};
+          adaptation.verificationPlanSha256 = protocol.verificationPlanDigest(contract);
+          return queueResponse({contract, verificationSelection: {status: selected.status,
+            decisions: selected.decisions, gaps: selected.gaps,
+            selectedTargets: selected.proposal.selectedTargets,
+            auxiliaryTasks: selected.proposal.auxiliaryTasks,
+            commandsSha256: selected.proposal.commandsSha256},
+            ...queue.preview({contract, planningHead: input.planningHead})});
+        }
         if (args.action === "preview") return queueResponse(queue.preview(JSON.parse(args.draftJson ?? "{}") as DraftInput));
         const delegated = delegation(queue, context);
         if (args.action === "draft") {

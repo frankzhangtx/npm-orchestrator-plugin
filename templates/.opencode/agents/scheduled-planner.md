@@ -101,7 +101,7 @@ planningHead throughout preview, proposal approval and contract sealing.
 
 Read `automation/config.json` and `automation/tasks/TASK-TEMPLATE.json.example`
 through snapshot `readChunk` at the fixed planningHead. When
-`androidProject.capabilities` exists, start from the generated V9 template with
+`androidProject.capabilities` exists, start from the generated template with
 `verification.scope` version 3, mode `bounded`, `maxManualRetries: 1`,
 `baseline: "snapshot"`, `buildMode: "incremental"`, `regressionTests: []`, and
 explicit `tasks: {assembleTasks: [], lintTasks: [], deviceTestTasks: []}`. Include
@@ -112,10 +112,19 @@ Release variants by default. A focused Test task already compiles its required
 inputs; add a separate assemble only when an acceptance criterion needs that
 artifact. Do not add builds merely because a source file changes.
 
-Before asking `方案确认`, construct the proposed contract and call
-`android_orchestrator_intake` action `preview` with `draftJson` containing
-`{contract, planningHead}`. This read-only call uses committed configuration,
-runs no Gradle and does not consume approval or create a draft. Display its
+Before asking `方案确认`, construct the proposed contract. When doctor returns
+`verificationSelection.status: "readyForReview"`, set `schemaVersion: 10`, omit
+`adaptation`, and call `android_orchestrator_intake` action `prepare` with
+`draftJson` containing `{contract, planningHead, verificationRequest}`. Copy
+the complete returned `contract` into the proposed draft without modifying its
+adaptation snapshot. Use its returned `verificationPreview`; it includes the
+same contract validation as `preview`. If preparation fails, fix the exact
+request or contract mismatch and retry at the same planningHead, or refresh the
+planning snapshot and profile when inputs have changed. Do not fall back to V9
+for an adaptive Android task. For an existing V9 or nonadaptive contract, call
+`android_orchestrator_intake` action `preview` with `{contract, planningHead}`.
+Both calls are read-only, run no Gradle and do not consume approval or create a
+draft. Display the returned
 actual modules, variants, task paths, exact filters and necessary dependency
 compilation alongside the proposal. If the preview rejects missing coverage or
 an unknown target, revise the explicit envelope; never promise an automatic
