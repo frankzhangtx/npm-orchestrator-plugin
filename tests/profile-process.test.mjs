@@ -7,6 +7,20 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runProfileProcess } from '../dist/adaptation/process.js';
 
+test('profile supervisor uses Node when hosted by the OpenCode executable', () => {
+  const original = process.execPath;
+  try {
+    process.execPath = '/nonexistent/opencode';
+    const result = runProfileProcess('node', ['-e', 'process.stdout.write("profile-ready")'], {
+      cwd: process.cwd(), timeoutMs: 5000, environment: process.env,
+    });
+    assert.equal(result.status, 0, JSON.stringify(result));
+    assert.equal(result.stdout, 'profile-ready');
+  } finally {
+    process.execPath = original;
+  }
+});
+
 test('profile timeout stops its owned process group without stopping an unrelated process', async () => {
   const unrelated = spawn(process.execPath, ['-e', 'setInterval(() => {}, 10000)'], { stdio: 'ignore' });
   try {
