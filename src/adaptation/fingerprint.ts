@@ -173,7 +173,9 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
         if (!regularInput(root, file)) { unknown.add(`unsafe-build-input:${file}`); continue; }
         add(file, join(root, file), false, true);
         if (/\.gradle(?:\.kts)?$/.test(file) && existsSync(join(root, file))) {
-          const text = readFileSync(join(root, file), "utf8");
+          const scriptBytes = readFileSync(join(root, file));
+          const text = scriptBytes.toString("utf8");
+          const scriptSha256 = createHash("sha256").update(scriptBytes).digest("hex");
           // Literal configuration files can be bound without including ordinary product sources.
           for (const match of text.matchAll(/\b(?:file|File)\(\s*["']([^"'\r\n]+)["']\s*\)/g)) {
             if (/[\${}]/.test(match[1]!)) { unknown.add(`dynamic-file-input:${file}`); continue; }
@@ -302,7 +304,8 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
               const full = resolve(join(root, file, ".."), literal);
               const name = relative(root, full).split(sep).join("/");
               if (!regularInput(root, name)) return expression;
-              if (!declaredFiles.has(name)) unknown.add(`undeclared-literal-file-read:${file}`);
+              if (!declaredFiles.has(name))
+                unknown.add(`undeclared-literal-file-read:${file}:sha256=${scriptSha256}:requires=${name}`);
               return "";
             });
           if (/\b(?:file|File)\(\s*(?!["'\s])[^)]/.test(remainingReads) || /\b(?:readText|readBytes|inputStream|load)\s*\(/.test(remainingReads))

@@ -61,7 +61,12 @@ and declaring one literal file does not authorize a second computed file read.
 ## Diagnostic outcomes and execution
 
 - `INPUT_DECLARATION_REQUIRED`: a supported direct literal read needs its exact
-  file declaration. Add it and refresh; restore missing files first.
+  file declaration. Each unresolved read identifies its repository-relative
+  source script, that script's SHA-256, and the exact repository-relative file
+  required by the declaration. Two reads in one script remain separate until
+  each file is declared. The diagnostic does not include file contents or
+  environment values. Add the matching declarations and refresh; restore
+  missing files first.
 - `INPUT_MODEL_UNSUPPORTED`: the read is outside the finite adapter model.
   Keep automatic verification blocked until that read has supported binding.
 - `INPUT_BINDING_INCOMPLETE`: declared files/environment or required probe

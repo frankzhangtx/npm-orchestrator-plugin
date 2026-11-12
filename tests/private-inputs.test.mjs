@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {chmodSync,mkdtempSync,mkdirSync,rmSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs';
+import {chmodSync,mkdtempSync,mkdirSync,readFileSync,rmSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -20,8 +20,28 @@ test('declared literal file reads close only the exact bounded input and still d
     const environment={ORCHESTRATOR_PRIVATE_TOKEN:'first-private-environment'};
     const binding=()=>projectInputBinding({gitRoot:root,buildRoot:root,environment});
     assert.equal(binding().complete,false,'a literal configuration read requires an exact declaration');
+    const initialScript=readFileSync(join(root,'build.gradle'));
+    const initialDigest=createHash('sha256').update(initialScript).digest('hex');
+    assert(binding().unknownInputs.includes(
+      `undeclared-literal-file-read:build.gradle:sha256=${initialDigest}:requires=private/token.txt`));
     declaration(['private/wrong.txt']);
     assert.equal(binding().complete,false,'another declared path cannot discharge this read');
+    writeFileSync(join(root,'private/second.txt'),'second-private-value');
+    const twoReads="def one = file('private/token.txt').readText()\ndef two = file('private/second.txt').readBytes()\n";
+    writeFileSync(join(root,'build.gradle'),twoReads);
+    const twoDigest=createHash('sha256').update(twoReads).digest('hex');
+    const unresolved=()=>binding().unknownInputs.filter(item=>item.startsWith('undeclared-literal-file-read:'));
+    assert.deepEqual(unresolved(),[
+      `undeclared-literal-file-read:build.gradle:sha256=${twoDigest}:requires=private/second.txt`,
+      `undeclared-literal-file-read:build.gradle:sha256=${twoDigest}:requires=private/token.txt`,
+    ]);
+    declaration(['private/token.txt']);
+    assert.deepEqual(unresolved(),[
+      `undeclared-literal-file-read:build.gradle:sha256=${twoDigest}:requires=private/second.txt`,
+    ],'a declaration clears only its matching read');
+    declaration(['private/token.txt','private/second.txt']);
+    assert.equal(binding().complete,true,'both exact declarations clear both reads');
+    writeFileSync(join(root,'build.gradle'),initialScript);
     declaration(['private/token.txt']);
     const approved=binding();
     assert.equal(approved.complete,true,JSON.stringify(approved.unknownInputs));
