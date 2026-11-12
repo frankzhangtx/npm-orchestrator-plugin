@@ -228,6 +228,16 @@ test('runtime included build records infer stable aliases and substituted produc
     const beforeBuildPolicy=bind();
     f.write('automation/build-task-policy.json','{"version":1,"rules":[]}\n');
     assert.notEqual(bind().sha256,beforeBuildPolicy.sha256);
+    f.write('handset/gradle.properties','feature=one\n');
+    const beforeGradleProperties=bind();
+    assert(beforeGradleProperties.files.includes('handset/gradle.properties'));
+    f.write('handset/gradle.properties','feature=two\n');
+    assert.notEqual(bind().sha256,beforeGradleProperties.sha256);
+    f.write('local.properties','sdk.dir=/tmp/sdk-one\n');
+    const beforeLocalProperties=bind();
+    assert(beforeLocalProperties.files.includes('local.properties'));
+    f.write('local.properties','sdk.dir=/tmp/sdk-two\n');
+    assert.notEqual(bind().sha256,beforeLocalProperties.sha256);
     f.write('automation/project-inputs.json',JSON.stringify({version:1,
       files:['private/repository.properties'],environmentKeys:['ORCHESTRATOR_PRIVATE_TOKEN']})+'\n');
     const missingPrivate=bind();

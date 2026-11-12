@@ -156,6 +156,13 @@ test('dependency file trees bind added library bytes and reject dynamic director
     assert.equal(JSON.stringify(first).includes(libraries),false);
     writeFileSync(join(libraries,'library.jar'),'second-library');
     assert.notEqual(binding().sha256,first.sha256);
+    let nested=libraries;
+    for(let index=0;index<33;index++) {nested=join(nested,'nested');mkdirSync(nested);}
+    assert(binding().unknownInputs.includes('dependency-file-tree-limit:build.gradle'));
+    rmSync(join(libraries,'nested'),{recursive:true,force:true});
+    for(let index=0;index<2049;index++)
+      writeFileSync(join(libraries,`extra-${String(index).padStart(4,'0')}.jar`),'bounded');
+    assert(binding().unknownInputs.includes('dependency-file-tree-limit:build.gradle'));
     writeFileSync(join(root,'build.gradle'),"dependencies { implementation fileTree(dir: System.getenv('LIB_DIR'), include: ['*.jar']) }\n");
     assert(binding().unknownInputs.includes('dynamic-dependency-file-tree:build.gradle'));
     writeFileSync(join(root,'build.gradle'),"tasks.register('cleanMaps', Delete) { delete(fileTree(dir: 'maps', includes: ['*.map'])) }\n");
