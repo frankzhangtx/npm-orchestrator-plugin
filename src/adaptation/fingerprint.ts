@@ -94,7 +94,7 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
   const hmac = createHmac("sha256", key ?? "unbound-project-profile-no-secret-inputs");
   hmac.update(JSON.stringify({ version: 4, adapter: adapterImplementationDigest(), entries: options.entries ?? [],
     args: key ? options.gradleArguments ?? [] : [], runtime: key ? options.runtime ?? null : null }));
-  const add = (label: string, full: string, secret = false) => {
+  const add = (label: string, full: string, secret = false, required = false) => {
     files.add(label);
     hmac.update("\0" + label + "\0");
     try {
@@ -105,7 +105,10 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
       else { hmac.update("unbound"); unknown.add("private-input-binding-unavailable"); }
       hmac.update(String(stats.mode & 0o777));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") hmac.update("missing");
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        if (required) unknown.add(`missing:${label}`);
+        hmac.update("missing");
+      }
       else { unknown.add(`unreadable:${label}`); hmac.update("unreadable"); }
     }
   };
@@ -165,19 +168,19 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
         if (!relevant(file)) continue;
         if (!buildInput.test(file) && !pluginRoots.some(r => r && file.startsWith(r))) continue;
         if (!regularInput(root, file)) { unknown.add(`unsafe-build-input:${file}`); continue; }
-        add(file, join(root, file));
-        if (/\.gradle(?:\.kts)?$/.test(file)) {
+        add(file, join(root, file), false, true);
+        if (/\.gradle(?:\.kts)?$/.test(file) && existsSync(join(root, file))) {
           const text = readFileSync(join(root, file), "utf8");
           // Literal configuration files can be bound without including ordinary product sources.
           for (const match of text.matchAll(/\b(?:file|File)\(\s*["']([^"'\r\n]+)["']\s*\)/g)) {
             if (/[\${}]/.test(match[1]!)) { unknown.add(`dynamic-file-input:${file}`); continue; }
             const full = resolve(join(root, file, ".."), match[1]!);
             const name = relative(root, full).split(sep).join("/");
-            if (regularInput(root, name) && (!existsSync(full) || lstatSync(full).isFile())) add(name, full, true);
+            if (regularInput(root, name) && (!existsSync(full) || lstatSync(full).isFile())) add(name, full, true, true);
             else if (existsSync(full) && lstatSync(full).isDirectory()) { /* Source roots are represented by the capability model. */ }
             else if (existsSync(full) && lstatSync(full).isFile() && !lstatSync(full).isSymbolicLink() && key) {
               const label = `external-file:${createHmac("sha256", key).update(full).digest("hex")}`;
-              add(label, full, true);
+              add(label, full, true, true);
             }
             else unknown.add(`external-file-input:${file}`);
           }
@@ -196,8 +199,8 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
               if (name === ".." || name.startsWith("../") || isAbsolute(name)) {
                 if (!key) { unknown.add("private-input-binding-unavailable"); continue; }
                 const label = `external-file:${createHmac("sha256", key).update(full).digest("hex")}`;
-                add(label, full, true);
-              } else if (regularInput(root, name)) add(name, full, true);
+                add(label, full, true, true);
+              } else if (regularInput(root, name)) add(name, full, true, true);
               else unknown.add(`unsafe-file-collection:${file}`);
             }
           }
@@ -229,7 +232,7 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
                 if (stats.isFile()) {
                   const local = relative(root, path).split(sep).join("/");
                   const leaf = external ? `external-file:${createHmac("sha256", key!).update(path).digest("hex")}` : local;
-                  add(leaf, path, true);
+                  add(leaf, path, true, true);
                 } else if (stats.isDirectory()) {
                   for (const child of readdirSync(path).sort()) {
                     if (count > 2048) break;
@@ -266,7 +269,7 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
                 if (stats.isFile()) {
                   const local = relative(root, path).split(sep).join("/");
                   const leaf = external ? `external-file:${createHmac("sha256", key!).update(path).digest("hex")}` : local;
-                  add(leaf, path, true);
+                  add(leaf, path, true, true);
                 } else if (stats.isDirectory()) {
                   for (const child of readdirSync(path).sort()) {
                     if (count > 2048) break;
@@ -306,7 +309,7 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
             if (/[\${}]/.test(match[1]!)) { unknown.add(`dynamic-applied-script:${file}`); continue; }
             const full = resolve(join(root, file, ".."), match[1]!);
             const name = relative(root, full).split(sep).join("/");
-            if (regularInput(root, name)) add(name, full, true);
+            if (regularInput(root, name)) add(name, full, true, true);
             else unknown.add(`external-applied-script:${file}`);
           }
           if (/\bapply\s*(?:\(|from\s*:)/.test(text.replace(literalApply, "")))
@@ -342,8 +345,8 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
         add(label, plugin.artifactPath, true);
       } catch { unknown.add(`plugin-artifact-unavailable:${plugin.id}`); }
     }
-    const addUserInit = (label: string, full: string): void => {
-      add(label, full, true);
+    const addUserInit = (label: string, full: string, required = false): void => {
+      add(label, full, true, required);
       if (!existsSync(full)) return;
       try {
         const stats = lstatSync(full);
@@ -362,7 +365,7 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
       if (existsSync(init)) {
         if (lstatSync(init).isSymbolicLink() || !lstatSync(init).isDirectory()) unknown.add("user-init-inventory-unsafe");
         else for (const name of readdirSync(init).filter(f => /\.gradle(?:\.kts)?$/.test(f)).sort())
-          addUserInit(`gradle-user-home/init.d/${name}`, join(init, name));
+          addUserInit(`gradle-user-home/init.d/${name}`, join(init, name), true);
       }
     } catch { unknown.add("user-init-inventory-incomplete"); }
     for (const name of ["JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT"] as const) {

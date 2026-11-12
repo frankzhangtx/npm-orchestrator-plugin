@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-import {mkdirSync,readFileSync,realpathSync,unlinkSync,writeFileSync} from 'node:fs';
+import {mkdirSync,readFileSync,realpathSync,rmSync,unlinkSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {fixture,taskContract,command} from './queue-fixture.mjs';
 import {assertAuthorized} from '../dist/queue/queue.js';
-import {refreshProjectProfile,readStoredProjectProfile} from '../dist/adaptation/profile-store.js';
+import {previewProjectProfileRefresh,refreshProjectProfile,readStoredProjectProfile} from '../dist/adaptation/profile-store.js';
 import {profileFactsSha256} from '../dist/adaptation/policy.js';
 
 const require=createRequire(import.meta.url);
@@ -206,6 +206,22 @@ test('V10 queue preview and approval bind the committed project policy source',(
       /exceeds the reviewed policy/);
     unlinkSync(join(cache,`${key}.json`));
     const draft=f.queue.draft(input);
+    writeFileSync(buildFile,originalBuild+'\n// unresolved dynamic input\ndef value = System.getenv(keyFromPlugin)\n');
+    const incompletePreview=previewProjectProfileRefresh({targetDirectory:f.root,level:'static',environment:process.env});
+    assert.equal(incompletePreview.profile.inputs.complete,false);
+    assert(incompletePreview.profile.diagnostics.some(item=>item.code==='INPUT_MODEL_UNSUPPORTED'));
+    refreshProjectProfile({targetDirectory:f.root,level:'static',environment:process.env});
+    const incomplete=readStoredProjectProfile(f.root).profile;
+    assert.equal(incomplete.inputs.complete,false);
+    const incompleteContract=structuredClone(c);
+    incompleteContract.adaptation.profileSha256=profileFactsSha256(incomplete);
+    incompleteContract.adaptation.inputFingerprint=incomplete.inputsSha256;
+    rmSync(cache,{recursive:true,force:true});
+    assert.throws(()=>f.queue.preview({...input,contract:incompleteContract}),/Project inputs changed after profile approval/);
+    assert.throws(()=>f.queue.enqueue(draft.key,draft.digest,f.queue.approvalText(draft)),
+      /Stored project profile differs from the proposed adaptation/);
+    writeFileSync(buildFile,originalBuild);
+    refreshProjectProfile({targetDirectory:f.root,level:'static',environment:process.env});
     const item=f.queue.enqueue(draft.key,draft.digest,f.queue.approvalText(draft));
     assertAuthorized(item);
     const arguments_=gradleArguments(c,[':app:testDebugUnitTest'],f.config,f.root);

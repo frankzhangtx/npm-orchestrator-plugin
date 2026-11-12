@@ -112,6 +112,26 @@ test("V10 Worker refuses execution when its approved project profile is missing"
   });
 });
 
+test("V10 Worker refuses a stored profile with incomplete inputs before any stage", async () => {
+  await fixture(async (root, options) => {
+    writeFileSync(join(root, "app/build.gradle"),
+      "plugins { id 'com.android.library' }\ndef value = System.getenv(keyFromPlugin)\n");
+    const diagnosis = previewProjectProfileRefresh(options);
+    assert.equal(diagnosis.profile.inputs.complete, false);
+    assert(diagnosis.profile.diagnostics.some(item => item.code === "INPUT_MODEL_UNSUPPORTED"));
+    refreshProjectProfile(options);
+    const stored = readStoredProjectProfile(root);
+    assert.ok(stored);
+    assert.equal(stored.profile.inputs.complete, false);
+    const item = { taskId: "TASK-INCOMPLETE", sourceRoot: root, contract: { schemaVersion: 10,
+      adaptation: { profileSha256: profileFactsSha256(stored.profile), inputFingerprint: stored.profile.inputsSha256 } } };
+    const executor = new QueueExecutor({ item: () => item, storage: { runtime: join(root, ".git/automation-runtime") } },
+      { key: "incomplete", id: "RUN-INCOMPLETE" });
+    await assert.rejects(executor.runStageScript(root, "claim-task.sh", [item.taskId]),
+      /Project inputs changed after profile approval/);
+  });
+});
+
 test("supervised stage bridge rechecks inputs after worker environment normalization", async () => {
   await fixture(async (root) => {
     refreshProjectProfile({ targetDirectory: root, level: "static", environment: process.env });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import test from 'node:test';
@@ -203,6 +203,20 @@ test('runtime included build records infer stable aliases and substituted produc
     assert.equal(spawnSync('git',['add','.'],{cwd:f.root}).status,0);
     const bind=()=>projectInputBinding({gitRoot:f.root,buildRoot:f.root,environment:{},fingerprintKey:'x'.repeat(64),capabilities:model});
     const before=bind();
+    assert(before.files.includes('gradlew'));
+    f.write('gradlew','#!/bin/sh\n# changed wrapper\n');
+    assert.notEqual(bind().sha256,before.sha256);
+    f.write('gradlew','#!/bin/sh\n');
+    unlinkSync(join(f.root,'gradlew'));
+    const missingWrapper=bind();
+    assert.equal(missingWrapper.complete,false);
+    assert(missingWrapper.unknownInputs.includes('missing:gradlew'));
+    f.write('gradlew','#!/bin/sh\n');
+    unlinkSync(join(f.root,'build-logic/settings.gradle'));
+    const missingScript=bind();
+    assert.equal(missingScript.complete,false);
+    assert(missingScript.unknownInputs.includes('missing:build-logic/settings.gradle'));
+    f.write('build-logic/settings.gradle',"rootProject.name='conventions'\n");
     assert(before.files.includes('build-logic/src/main/java/Plugin.java'));
     f.write('build-logic/src/main/java/Plugin.java','class Plugin { int version = 2; }\n');
     assert.notEqual(bind().sha256,before.sha256);
