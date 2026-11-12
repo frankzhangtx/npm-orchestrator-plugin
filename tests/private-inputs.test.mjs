@@ -61,6 +61,14 @@ test('Gradle user init inventory binds script changes but rejects indirect reads
       environment:{GRADLE_USER_HOME:home},fingerprintKey:'k'.repeat(64)});
     const empty=binding();
     assert.equal(empty.complete,true,JSON.stringify(empty.unknownInputs));
+    const userProperties=join(home,'gradle.properties');
+    writeFileSync(userProperties,'org.gradle.parallel=false\n');
+    const properties=binding();
+    assert.notEqual(properties.sha256,empty.sha256,'new user properties change the binding');
+    writeFileSync(userProperties,'org.gradle.parallel=true\n');
+    assert.notEqual(binding().sha256,properties.sha256,'user properties are reread');
+    unlinkSync(userProperties);
+    assert.equal(binding().sha256,empty.sha256,'removing user properties restores the inventory');
     const init=join(home,'init.d/override.gradle');
     writeFileSync(init,"allprojects { version='one' }\n");
     const benign=binding();
@@ -156,6 +164,9 @@ test('dependency file trees bind added library bytes and reject dynamic director
     assert.equal(JSON.stringify(first).includes(libraries),false);
     writeFileSync(join(libraries,'library.jar'),'second-library');
     assert.notEqual(binding().sha256,first.sha256);
+    unlinkSync(join(libraries,'library.jar'));
+    assert.equal(binding().sha256,empty.sha256,'removing a tree member restores the empty inventory');
+    writeFileSync(join(libraries,'library.jar'),'second-library');
     let nested=libraries;
     for(let index=0;index<33;index++) {nested=join(nested,'nested');mkdirSync(nested);}
     assert(binding().unknownInputs.includes('dependency-file-tree-limit:build.gradle'));
