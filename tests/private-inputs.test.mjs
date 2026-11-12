@@ -69,6 +69,20 @@ test('Gradle user init inventory binds script changes but rejects indirect reads
     assert.notEqual(binding().sha256,properties.sha256,'user properties are reread');
     unlinkSync(userProperties);
     assert.equal(binding().sha256,empty.sha256,'removing user properties restores the inventory');
+    for(const name of ['init.gradle','init.gradle.kts']) {
+      const script=join(home,name);
+      writeFileSync(script,"allprojects { version='one' }\n");
+      const benignScript=binding();
+      assert.equal(benignScript.complete,true,JSON.stringify(benignScript.unknownInputs));
+      writeFileSync(script,"allprojects { version='two' }\n");
+      assert.notEqual(binding().sha256,benignScript.sha256,`${name} bytes are reread`);
+      writeFileSync(script,"def hidden = file('/tmp/private-token').readText()\n");
+      const unsafeScript=binding();
+      assert.equal(unsafeScript.complete,false);
+      assert(unsafeScript.unknownInputs.includes(`user-init-indirect-input:gradle-user-home/${name}`));
+      unlinkSync(script);
+      assert.equal(binding().sha256,empty.sha256,`${name} removal restores the inventory`);
+    }
     const init=join(home,'init.d/override.gradle');
     writeFileSync(init,"allprojects { version='one' }\n");
     const benign=binding();
