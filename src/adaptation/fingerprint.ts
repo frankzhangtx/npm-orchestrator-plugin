@@ -92,8 +92,11 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
   if (!options.buildRoot) unknown.add("build-root-unavailable");
   // An unbound report is diagnostic only. Never hash secrets with a public fallback key.
   const hmac = createHmac("sha256", key ?? "unbound-project-profile-no-secret-inputs");
+  const invocationArgs = options.gradleArguments ?? [];
+  const boundedArgs = invocationArgs.every(argument => argument === "--offline" || argument === "--no-daemon")
+    ? [...new Set(invocationArgs)].sort() : invocationArgs;
   hmac.update(JSON.stringify({ version: 4, adapter: adapterImplementationDigest(), entries: options.entries ?? [],
-    args: key ? options.gradleArguments ?? [] : [], runtime: key ? options.runtime ?? null : null }));
+    args: key ? boundedArgs : [], runtime: key ? options.runtime ?? null : null }));
   const add = (label: string, full: string, secret = false, required = false) => {
     files.add(label);
     hmac.update("\0" + label + "\0");

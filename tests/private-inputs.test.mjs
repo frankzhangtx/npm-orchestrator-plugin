@@ -245,3 +245,20 @@ test('literal Gradle environment reads bind excluded private keys while dynamic 
     assert(binding('first-secret').unknownInputs.includes('unbound-system-property:build.gradle'));
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('supported probe flags bind by meaning while changed or unknown arguments keep distinct bindings',()=>{
+  const root=mkdtempSync(join(tmpdir(),'bounded-probe-args-'));
+  try {
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    writeFileSync(join(root,'settings.gradle'),"rootProject.name='probe-args'\n");
+    const binding=gradleArguments=>projectInputBinding({gitRoot:root,buildRoot:root,environment:{},
+      fingerprintKey:'k'.repeat(64),gradleArguments});
+    const two=binding(['--offline','--no-daemon']);
+    assert.equal(two.complete,true,JSON.stringify(two.unknownInputs));
+    assert.equal(binding(['--no-daemon','--offline']).sha256,two.sha256);
+    assert.equal(binding(['--offline','--no-daemon','--offline']).sha256,two.sha256);
+    assert.notEqual(binding(['--offline']).sha256,two.sha256);
+    assert.notEqual(binding(['--offline','--init-script','a.gradle']).sha256,
+      binding(['--init-script','a.gradle','--offline']).sha256);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
