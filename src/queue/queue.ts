@@ -954,7 +954,16 @@ export class TaskQueue {
         invariant(approval === phrase, `Explicit ${kind} approval is required`);
       }
       if (kind === "revalidate") invariant(item.workspaceStrategy === "isolatedWorktree" && item.state === "AWAITING_HUMAN", "Only a sealed isolated candidate can be revalidated");
-      const verificationRecovery = kind === "resume" || (kind === "recover" && item.stageRecovery?.["verification-integration"]) ? this.verificationRecovery(item) : undefined;
+      const transactionPath = join(this.storage.runtime, "evidence", item.taskId, "commit-transaction.json");
+      const transaction = kind === "recover" && existsSync(transactionPath) ? readJson<{stage: string}>(transactionPath) : null;
+      const verifiedTransaction = transaction && ["VERIFIED", "INTEGRATED", "COMPLETED"].includes(transaction.stage);
+      if (verifiedTransaction && Number(item.contract.schemaVersion) >= 10) {
+        invariant(item.stageRecovery?.["verification-integration"], "Verified integration recovery ledger is missing");
+        const ledgerPath = join(this.storage.runtime, "evidence", item.taskId, "stage-recovery", "verification-integration.json");
+        invariant(existsSync(ledgerPath) && sha256(readFileSync(ledgerPath)) === item.stageRecovery["verification-integration"].sha256 &&
+          readJson<{state: string}>(ledgerPath).state === "PASSED", "Verified integration evidence changed before recovery");
+      }
+      const verificationRecovery = kind === "resume" || (kind === "recover" && item.stageRecovery?.["verification-integration"] && !verifiedTransaction) ? this.verificationRecovery(item) : undefined;
       invariant(kind !== "resume" || verificationRecovery?.phase !== "integration", "Committed candidates use recover, not resume-task");
       item.request = { ...(verificationRecovery ? {verificationRecovery} : {}), kind, approval: approval ?? null, candidate: candidate ?? null, ...(proof ? { proof } : {}) };
       this.notify(document, item, `${kind} requested; waiting for the repository execution slot`);

@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {fixture,taskContract,command} from './queue-fixture.mjs';
 import {assertAuthorized} from '../dist/queue/queue.js';
+import {delegationRecord} from '../dist/queue/delegation.js';
 import {previewProjectProfileRefresh,refreshProjectProfile,readStoredProjectProfile} from '../dist/adaptation/profile-store.js';
 import {profileFactsSha256} from '../dist/adaptation/policy.js';
 
@@ -269,5 +270,86 @@ test('V10 queue preview and approval bind the committed project policy source',(
     assert.throws(()=>f.queue.preview(input),/policy changed after planning/);
     const altered=structuredClone(item);altered.contract.adaptation.projectPolicy.allowedTaskPaths.push(':app:publish');
     assert.throws(()=>assertAuthorized(altered),/fresh approval/);
+    assert.equal(f.queue.reserve(),null);
+    const waiting=f.queue.item(item.key);
+    assert.equal(waiting.state,'WAITING_PRECONDITION');
+    assert.equal(waiting.precondition.reasonCode,'EXECUTION_CONFIG_CHANGED');
+    assert.equal(waiting.digest,item.digest);
+    assert.equal(waiting.taskRoot,null);
+    writeFileSync(policyPath,JSON.stringify(policy,null,2)+'\n');
+    f.queue.storage.transaction(document=>{
+      document.items.find(candidate=>candidate.key===item.key).contract.adaptation.projectPolicy.allowedTaskPaths.push(':app:publish');
+    });
+    assert.equal(f.queue.reserve(),null);
+    const tampered=f.queue.item(item.key);
+    assert.match(tampered.waitingReason,/fresh approval/);
+    assert.equal(tampered.runId,null);
+    assert.equal(tampered.taskRoot,null);
+    const delegatedContract=structuredClone(c);
+    delegatedContract.id='TASK-DELEGATED';
+    delegatedContract.planPath='docs/plans/TASK-DELEGATED.md';
+    delegatedContract.maxChangedFiles=delegatedContract.allowedPaths.length;
+    delegatedContract.continuity={version:1,isolatedAutoIntegration:true,planningRefresh:'reject',
+      planningInputs:['app/src/main/java/**']};
+    delegatedContract.modelContinuation={version:1,maxContinuations:1,maxCalls:4,maxElapsedMs:170000,stepLimit:64};
+    delegatedContract.adaptation.verificationPlanSha256=verificationPlanDigest(delegatedContract);
+    const delegatedInput={contract:delegatedContract,plan:'# Complete the delegated V10 behavior change\n',
+      ...f.queue.snapshot(),workspaceStrategy:'isolatedWorktree',commitPolicy:'autoCommit'};
+    const hash=value=>createHash('sha256').update(value).digest('hex');
+    const expiresAt=new Date(Date.now()+60000).toISOString();
+    const cleanupExpiresAt=new Date(Date.now()+120000).toISOString();
+    const grant={version:1,id:'grant-v10',runId:'batch-v10',sourceRoot:f.root,
+      originalHead:command(f.root,['rev-parse',`${delegatedInput.planningHead}^`]),
+      planningHead:delegatedInput.planningHead,targetBranch:delegatedInput.targetBranch,
+      upgradePaths:['automation/config.json','automation/project-verification-policy.json'],
+      requestSha256:hash('exact V10 requirement'),candidateSha256:'a'.repeat(64),
+      configSha256:hash(readFileSync(join(f.root,'automation/config.json'))),
+      taskId:delegatedContract.id,allowedPaths:delegatedContract.allowedPaths,
+      targetTests:delegatedContract.targetTests,workspaceStrategy:'isolatedWorktree',commitPolicy:'autoCommit',
+      expiresAt,cleanupExpiresAt,
+      policies:{recovery:delegatedContract.recovery,execution:delegatedContract.execution,
+        stageRecovery:delegatedContract.stageRecovery,continuity:delegatedContract.continuity,
+        modelContinuation:delegatedContract.modelContinuation,maxFixLoops:delegatedContract.maxFixLoops,
+        deviceTestsRequired:delegatedContract.deviceTestsRequired,
+        verificationScope:delegatedContract.verification.scope,
+        maxPreparationFixes:delegatedContract.verification.maxPreparationFixes,
+        inventory:delegatedContract.verification.inventory,buildPolicy:delegatedContract.buildPolicy}};
+    const context={id:grant.id,sessionID:'v10-native-session',messageID:'v10-planner-message'};
+    f.queue.control('pause');
+    f.queue.setRunScope({version:1,runId:grant.runId,taskKeys:[`${grant.taskId}@1`],
+      expiresAt,cleanupExpiresAt});
+    f.queue.checkedDelegation=(document,id)=>delegationRecord(document,id);
+    f.queue.storage.transaction(document=>{
+      document.delegations=[{grant,grantSha256:hash(JSON.stringify(grant)),
+        createdAt:new Date().toISOString(),sessionID:null,requestMessage:null,draft:null,consumedAt:null}];
+    });
+    f.queue.bindDelegation(grant.id,context.sessionID,'exact V10 requirement');
+    const widenedDelegation=structuredClone(delegatedInput);
+    widenedDelegation.contract.allowedPaths.push('app/src/main/java/Other.kt');
+    assert.throws(()=>f.queue.draft(widenedDelegation,undefined,context),
+      /Delegated paths or test targets changed/);
+    const delegatedDraft=f.queue.draft(delegatedInput,undefined,context);
+    assert.equal(delegatedDraft.contract.adaptation.profileSha256,c.adaptation.profileSha256);
+    assert.equal(delegatedDraft.contract.adaptation.policySha256,c.adaptation.policySha256);
+    assert.throws(()=>f.queue.enqueue(delegatedDraft.key,delegatedDraft.digest,
+      f.queue.approvalText(delegatedDraft)),/atomic grant consumption/);
+    assert.throws(()=>f.queue.enqueue(delegatedDraft.key,'changed',
+      f.queue.approvalText(delegatedDraft),undefined,context));
+    f.queue.storage.transaction(document=>{
+      document.delegations[0].grant.targetTests[0].filter='OtherTest';
+    });
+    assert.throws(()=>f.queue.enqueue(delegatedDraft.key,delegatedDraft.digest,
+      f.queue.approvalText(delegatedDraft),undefined,context),/Delegation grant changed/);
+    f.queue.storage.transaction(document=>{
+      document.delegations[0].grant.targetTests[0].filter=delegatedContract.targetTests[0].filter;
+    });
+    assert.equal(f.queue.storage.read().delegations[0].consumedAt,null);
+    const delegatedItem=f.queue.enqueue(delegatedDraft.key,delegatedDraft.digest,
+      f.queue.approvalText(delegatedDraft),undefined,context);
+    assert.equal(delegatedItem.authorization.source,'delegatedApproval');
+    assert.equal(delegatedItem.authorization.delegation.planSha256,delegatedDraft.planSha256);
+    assert.equal(delegatedItem.authorization.delegation.contractSha256,delegatedDraft.contractSha256);
+    assertAuthorized(delegatedItem);
+    assert.notEqual(f.queue.storage.read().delegations[0].consumedAt,null);
   } finally {f.cleanup();}
 });

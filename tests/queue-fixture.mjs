@@ -17,7 +17,7 @@ export function command(root, args) {
 export function fixture(options = {}) {
   const { detachedAgentCommands = false, structuredCaseMode = "valid", inventoryMode = false, inventoryFailure = null,
     reviewChanges = 0, interruptReviewer = false, baselineFault = null, workerHang = null, stageFaults = [],
-    deleteProduction = false, artifactRoot = tmpdir(), ...configOptions } = options;
+    deleteProduction = false, trialV10 = false, artifactRoot = tmpdir(), ...configOptions } = options;
   const base = mkdtempSync(join(artifactRoot, "orchestrator-queue-test-"));
   const root = join(base, "project");
   cpSync(templates, root, { recursive: true });
@@ -91,10 +91,10 @@ if (inventoryArg) {
   const phase=request.phase;
   if(phase==='baseline') injectBaselineFault(discovery?'discovery':'collection');
   const failureMode=${JSON.stringify(inventoryFailure)};
-  const implemented=fs.existsSync('app/src/main/java/'+id+'.kt');
+  const implemented=fs.existsSync('app/src/main/java/'+(${JSON.stringify(trialV10)}?'TASK-TRIAL':id)+'.kt');
   const row=(name,result)=>({kind:'case',taskPath,className:id,name,result,failures:result==='FAILURE'?[{type:'java.lang.AssertionError',message:'expected missing behavior',stack:[id+'.'+name+'(FeatureTest.kt:20)']}]:[]});
   const cases=discovery?[]:[row('legacy',failureMode==='baseline'||(failureMode==='regression'&&phase==='red')?'FAILURE':'SUCCESS'),
-    ...(phase==='baseline'?[]:[row('approved behavior',implemented?'SUCCESS':'FAILURE')])];
+    ...(phase==='baseline'?[]:[row(${JSON.stringify(trialV10?'approved':'approved behavior')},implemented?'SUCCESS':'FAILURE')])];
   if(!discovery && fs.existsSync('app/src/test/java/ExtraTest.kt')) cases.push(row('supplement', fs.readFileSync('app/src/test/java/ExtraTest.kt','utf8').includes('requires-implementation')&&!implemented?'FAILURE':'SUCCESS'));
   if(failureMode==='missing-green'&&phase==='green')cases.shift();
   const events=[{kind:'start',phase},{kind:'task',taskPath,filters:[id],sourceRoots:[require('node:path').resolve('app/src/test/java')]}];
@@ -110,9 +110,9 @@ if (filterIndex >= 0) {
   const resultArg = args.find(arg => arg.startsWith('-Dorchestrator.caseResultFile='));
   if (resultArg) {
     const resultFile = resultArg.slice('-Dorchestrator.caseResultFile='.length);
-    const implemented = fs.existsSync('app/src/main/java/'+id+'.kt');
+    const implemented = fs.existsSync('app/src/main/java/'+(${JSON.stringify(trialV10)}?'TASK-TRIAL':id)+'.kt');
     const values = [
-      {kind:'case',taskPath:':app:testDebugUnitTest',className:id,name:'approved behavior',result:implemented?'SUCCESS':'FAILURE',exceptionType:implemented?null:'java.lang.AssertionError',exceptionMessage:implemented?null:'expected missing behavior'}
+      {kind:'case',taskPath:':app:testDebugUnitTest',className:id,name:${JSON.stringify(trialV10?'approved':'approved behavior')},result:implemented?'SUCCESS':'FAILURE',exceptionType:implemented?null:'java.lang.AssertionError',exceptionMessage:implemented?null:'expected missing behavior'}
     ];
     if (${JSON.stringify(structuredCaseMode)} === 'preserveFailure') {
       values.push({kind:'case',taskPath:':app:testDebugUnitTest',className:id,name:'preserved encoding',result:'FAILURE',exceptionType:'java.lang.AssertionError',exceptionMessage:'incorrect preserved-value expectation'});
@@ -122,7 +122,7 @@ if (filterIndex >= 0) {
     console.log('BUILD SUCCESSFUL');
     process.exit(0);
   }
-  if (!fs.existsSync('app/src/main/java/'+id+'.kt')) { console.log('expected missing behavior'); process.exit(1); }
+  if (!fs.existsSync('app/src/main/java/'+(${JSON.stringify(trialV10)}?'TASK-TRIAL':id)+'.kt')) { console.log('expected missing behavior'); process.exit(1); }
 }
 if (args.some(arg=>arg==='testDebugUnitTest'||arg===':app:testDebugUnitTest')) {
   console.log('ORCHESTRATOR_TEST_EXPECTED|:app:testDebugUnitTest');
@@ -166,7 +166,10 @@ if(role==='scheduled-coder') {
   }
   if(contract.schemaVersion<5) run('claim-task');
   fs.mkdirSync('app/src/test/java',{recursive:true});
-  fs.writeFileSync('app/src/test/java/'+id+'Test.kt','class RegressionTest {}\\n');
+  if(${JSON.stringify(trialV10)}){
+    const path='app/src/test/java/TrialTest.kt';
+    fs.writeFileSync(path,fs.readFileSync(path,'utf8').replace(/}\\s*$/,'  @Test fun approved() { error("expected missing behavior") }\\n}\\n'));
+  } else fs.writeFileSync('app/src/test/java/'+id+'Test.kt','class RegressionTest {}\\n');
   if (contract.schemaVersion >= 3) run('record-red');
   else run('record-red',['expected missing behavior','--',id]);
   fs.writeFileSync('app/src/main/java/'+id+'.kt','class ImplementedFeature {}\\n');

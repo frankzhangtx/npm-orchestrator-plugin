@@ -21,9 +21,16 @@ function write(root,path,text,mode) {
 
 const v10 = process.env.ORCHESTRATOR_V10_CONTINUITY === '1';
 const v10Recovery = v10 && process.env.ORCHESTRATOR_V10_RECOVERY === '1';
+const v10Resume = v10 && process.env.ORCHESTRATOR_V10_RESUME === '1';
 const v10PrivateStale = v10 && process.env.ORCHESTRATOR_V10_PRIVATE_STALE === '1';
 const v10ScriptEnv = v10 && process.env.ORCHESTRATOR_V10_SCRIPT_ENV === '1';
 const v10StageDrift = v10 && process.env.ORCHESTRATOR_V10_STAGE_DRIFT === '1';
+const v10RedDrift = v10 && process.env.ORCHESTRATOR_V10_RED_DRIFT === '1';
+const v10ReviewStartDrift = v10 && process.env.ORCHESTRATOR_V10_REVIEW_START_DRIFT === '1';
+const v10ReviewSubmitDrift = v10 && process.env.ORCHESTRATOR_V10_REVIEW_SUBMIT_DRIFT === '1';
+const v10IntegrationDrift = v10 && process.env.ORCHESTRATOR_V10_INTEGRATION_DRIFT === '1';
+const v10VerifiedRecover = v10 && process.env.ORCHESTRATOR_V10_VERIFIED_RECOVER === '1';
+const v10PreMergeDrift = v10 && (process.env.ORCHESTRATOR_V10_PRE_MERGE_DRIFT === '1' || v10VerifiedRecover);
 const v10ServiceStale = v10 && process.env.ORCHESTRATOR_V10_SERVICE_STALE === '1';
 const v10ServiceRecover = v10 && process.env.ORCHESTRATOR_V10_SERVICE_RECOVER === '1';
 const v10KillRevision = v10 && process.env.ORCHESTRATOR_V10_KILL_REVISION === '1';
@@ -48,9 +55,16 @@ test(v10Bootstrap ? 'real Android V10 queue bootstraps a reviewed policy candida
   v10PrivateStale ? 'real Android V10 queue refuses changed declared private input before Coder' :
   v10ScriptEnv ? 'real Android V10 queue refuses changed script-read environment input before Coder' :
   v10StageDrift ? 'real Android V10 blocks private input drift between RED and GREEN' :
+  v10RedDrift ? 'real Android V10 blocks private input drift at RED entry' :
+  v10ReviewStartDrift ? 'real Android V10 blocks private input drift at Review start' :
+  v10ReviewSubmitDrift ? 'real Android V10 blocks private input drift at Review submission' :
+  v10IntegrationDrift ? 'real Android V10 blocks private input drift after integration verification' :
+  v10VerifiedRecover ? 'real Android V10 refuses stale VERIFIED recovery and integrates the original candidate after input restoration' :
+  v10PreMergeDrift ? 'real Android V10 blocks private input drift before target fast-forward' :
   v10ReviewDrift ? 'real Android V10 refuses drifted reviewer recovery but permits approved archival' :
   v10ReviewTamper ? 'real Android V10 refuses stale Worker-stop evidence for reviewer recovery' :
   v10ReviewKill ? 'real Android V10 resumes independent Review after a supervised Worker is killed' :
+  v10Resume ? 'real Android V10 resumes a diagnosed pre-RED failure only with approved private inputs' :
   v10KillRevisionTamper ? 'real Android V10 refuses a killed Coder revision with stale stop evidence' :
   v10KillRevision ? 'real Android V10 archives a killed Coder and completes an explicitly approved bounded revision' :
   v10ForceKill ? 'real Android V10 retains the candidate and requires new approval after a supervised Worker is killed' :
@@ -88,17 +102,48 @@ dependencies { ${v10FileTree?"testImplementation fileTree(dir: 'libs', include: 
   write(f.root,'app/src/main/AndroidManifest.xml','<manifest />\n');
   write(f.root,'gradle.properties','org.gradle.workers.max=2\norg.gradle.daemon=false\n');
   write(f.root,'gradle/wrapper/gradle-wrapper.properties','distributionUrl=local-verified-fixture\n');
-  if(v10PrivateStale||v10StageDrift||v10ReviewDrift) {
+  if(v10PrivateStale||v10StageDrift||v10RedDrift||v10ReviewStartDrift||v10ReviewSubmitDrift||v10ReviewDrift||v10KillRevision||v10Resume) {
     f.env.PRIVATE_REPOSITORY_TOKEN='approved-private-value';
     write(f.root,'automation/project-inputs.json',JSON.stringify({version:1,files:[],
       environmentKeys:['PRIVATE_REPOSITORY_TOKEN']})+'\n');
   }
+  if(v10IntegrationDrift||v10PreMergeDrift) {
+    write(f.root,'.gitignore',readFileSync(join(f.root,'.gitignore'),'utf8')+'private.properties\n');
+    write(f.root,'private.properties','repository.user=approved\n');
+    write(f.root,'automation/project-inputs.json',JSON.stringify({version:1,files:['private.properties'],environmentKeys:[]})+'\n');
+  }
   if(v10ScriptEnv) f.env.ORCHESTRATOR_FIXTURE_SECRET='approved-script-value';
   write(f.root,'gradlew',`#!/usr/bin/env node
+if(${JSON.stringify(v10IntegrationDrift)} && process.env.AUTOMATION_STAGE_RECOVERY_PHASE==='integration') {
+ const fs=require('node:fs'),marker=${JSON.stringify(join(f.base,'integration-drift.injected'))};
+ if(!fs.existsSync(marker)) {
+  fs.writeFileSync(${JSON.stringify(join(f.root,'private.properties'))},${JSON.stringify('repository.user=changed\n')});
+  fs.writeFileSync(marker,'injected');
+ }
+}
 const r=require('node:child_process').spawnSync(${JSON.stringify(gradle)},['--offline','--no-daemon',...process.argv.slice(2)],{stdio:'inherit'});process.exit(r.status??1);
 `,0o755);
   for(const name of ['Domain','TaskA','TaskB'])write(f.root,`app/src/main/java/example/${name}.java`,`package example; public class ${name} { public static int answer() { return 42; } }\n`);
   write(f.root,'app/src/test/java/example/LegacyTest.java','package example; import org.junit.*; public class LegacyTest { @Test public void preserved() { Assert.assertEquals(42, Domain.answer()); } }\n');
+  if(v10PreMergeDrift) {
+    const marker=join(f.base,'pre-merge-drift.injected'),preload=join(f.base,'pre-merge-drift.mjs');
+    writeFileSync(preload,`import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+const rename=fs.renameSync;
+fs.renameSync=(...args)=>{
+ rename(...args);
+ if(String(args[1]).endsWith('/commit-transaction.json')&&!fs.existsSync(${JSON.stringify(marker)})) {
+  const transaction=JSON.parse(fs.readFileSync(args[1]));
+  if(transaction.stage==='VERIFIED') {
+   fs.writeFileSync(${JSON.stringify(join(f.root,'private.properties'))},${JSON.stringify('repository.user=changed\n')});
+   fs.writeFileSync(${JSON.stringify(marker)},'injected');
+  }
+ }
+};
+syncBuiltinESMExports();\n`);
+    f.env.NODE_OPTIONS=`--import=${preload}`;
+    process.env.NODE_OPTIONS=f.env.NODE_OPTIONS;
+  }
   const processRunner=(exe,args,options={})=>{
     const r=spawnSync(exe,args,{cwd:options.cwd??f.root,env:f.env,encoding:'utf8',timeout:options.timeoutMs??240000,maxBuffer:16*1024*1024});
     return {status:r.status,stdout:r.stdout??'',stderr:r.stderr??'',error:r.error?.message??null};
@@ -118,7 +163,10 @@ const role=args[args.indexOf('--agent')+1],id=args.at(-1).match(/TASK-[A-Z0-9-]+
 const run=(script,extra=[])=>{ const r=cp.spawnSync('./scripts/automation/'+script+'.sh',[id,...extra],{stdio:'inherit'});if(r.status!==0)process.exit(r.status||1); };
 fs.appendFileSync(${JSON.stringify(join(f.base,'model-fixture-calls.jsonl'))},JSON.stringify({id,role})+'\\n');
 if(role==='scheduled-coder') {
- fs.writeFileSync('app/src/test/java/example/'+name+'Test.java','package example; import org.junit.*; public class '+name+'Test { @Test public void approved() { Assert.assertEquals("approved answer", 43, '+name+'.answer()); } }\\n');
+ const calls=fs.readFileSync(${JSON.stringify(join(f.base,'model-fixture-calls.jsonl'))},'utf8').trim().split('\\n').map(JSON.parse);
+ const firstResumeCoder=${JSON.stringify(v10Resume)} && calls.filter(call=>call.id===id&&call.role===role).length===1;
+ fs.writeFileSync('app/src/test/java/example/'+name+'Test.java','package example; import org.junit.*; '+(firstResumeCoder?'import missing.OnlyFirstAttempt; ':'')+'public class '+name+'Test { @Test public void approved() { Assert.assertEquals("approved answer", 43, '+name+'.answer()); } }\\n');
+ if(${JSON.stringify(v10RedDrift)})process.env.PRIVATE_REPOSITORY_TOKEN='changed-before-red';
  run('record-red');
  fs.writeFileSync('app/src/main/java/example/'+name+'.java','package example; public class '+name+' { public static int answer() { return 43; } }\\n');
  if(${JSON.stringify(v10StageDrift)})process.env.PRIVATE_REPOSITORY_TOKEN='changed-after-red';
@@ -130,10 +178,24 @@ if(role==='scheduled-coder') {
 }
 else process.exit(4);
 `);
+  if(v10ReviewStartDrift) {
+    const reviewScript=join(f.root,'scripts/automation/begin-review.sh');
+    const script=readFileSync(reviewScript,'utf8');
+    assert(script.includes('automation_recheck_project_profile "$task_id"'));
+    writeFileSync(reviewScript,script.replace('automation_recheck_project_profile "$task_id"',
+      'export PRIVATE_REPOSITORY_TOKEN=changed-before-review-start\nautomation_recheck_project_profile "$task_id"'));
+  }
+  if(v10ReviewSubmitDrift) {
+    const reviewScript=join(f.root,'scripts/automation/submit-review.sh');
+    const script=readFileSync(reviewScript,'utf8');
+    assert(script.includes('automation_recheck_project_profile "$task_id"'));
+    writeFileSync(reviewScript,script.replace('automation_recheck_project_profile "$task_id"',
+      'export PRIVATE_REPOSITORY_TOKEN=changed-before-review-submit\nautomation_recheck_project_profile "$task_id"'));
+  }
   command(f.root,['add','.']);command(f.root,['commit','-qm','Real Android continuity fixture']);
   let approvedProfile=null;
   if(v10) {
- for(const key of ['PATH','ANDROID_HOME','ANDROID_SDK_ROOT',...(v10PrivateStale||v10StageDrift||v10ReviewDrift?['PRIVATE_REPOSITORY_TOKEN']:[]),...(v10ScriptEnv?['ORCHESTRATOR_FIXTURE_SECRET']:[])]) process.env[key]=f.env[key];
+ for(const key of ['PATH','ANDROID_HOME','ANDROID_SDK_ROOT',...(v10PrivateStale||v10StageDrift||v10RedDrift||v10ReviewStartDrift||v10ReviewSubmitDrift||v10ReviewDrift||v10KillRevision||v10Resume?['PRIVATE_REPOSITORY_TOKEN']:[]),...(v10ScriptEnv?['ORCHESTRATOR_FIXTURE_SECRET']:[])]) process.env[key]=f.env[key];
     refreshProjectProfile({targetDirectory:f.root,level:'configuration',environment:f.env,
       timeoutMs:240000});
     approvedProfile=readStoredProjectProfile(f.root)?.profile;
@@ -211,6 +273,65 @@ else process.exit(4);
   };
   for(const letter of v10?['A']:['A','B']) enqueueTask(letter);
   for(const letter of v10?['A']:['A','B']) {
+    if(v10Resume) {
+      const first=await run(f,{timeoutMs:660000});
+      write(f.base,'pre-red-first.log',first.output);
+      const evidence=join(f.queue.storage.runtime,'evidence/TASK-REAL-A');
+      const status=JSON.parse(readFileSync(join(evidence,'inventory-status.json')));
+      assert.equal(first.item.state,'BLOCKED',first.output+first.item.waitingReason);
+      assert.equal(status.valid,false);
+      assert.equal(status.failure.category,'testPreparation',JSON.stringify(status));
+      assert.equal(existsSync(join(evidence,'red.json')),false);
+      assert.equal(existsSync(join(evidence,'ready.json')),false);
+      const baselineBefore=readFileSync(join(evidence,'baseline-inventory.json'));
+      const candidateBefore=first.item.candidateId;
+      const sealBefore=first.item.sealedDiff;
+      const deadlineBefore=first.item.executionDeadline;
+      assert(candidateBefore&&sealBefore&&deadlineBefore&&first.item.taskRoot);
+      const callsPath=join(f.base,'model-fixture-calls.jsonl');
+      const callsBefore=readFileSync(callsPath);
+      f.queue.request(first.item.key,'resume',f.config.approvalPhrases.resume);
+      f.env.PRIVATE_REPOSITORY_TOKEN='changed-before-resume';
+      const stale=await run(f,{timeoutMs:120000});
+      write(f.base,'pre-red-stale.log',stale.output);
+      assert.equal(stale.item.state,'BLOCKED',stale.output+stale.item.waitingReason);
+      assert.match(stale.item.waitingReason,/Project inputs changed after profile approval/);
+      assert.equal(stale.item.candidateId,candidateBefore);
+      assert.equal(stale.item.sealedDiff,sealBefore);
+      assert.equal(stale.item.executionDeadline,deadlineBefore);
+      assert.equal(f.queue.storage.read().active,null);
+      assert(readFileSync(callsPath).equals(callsBefore),'stale resume must not invoke a Coder');
+      assert(readFileSync(join(evidence,'baseline-inventory.json')).equals(baselineBefore));
+      assert.equal(existsSync(join(evidence,'red.json')),false);
+      assert.equal(existsSync(join(evidence,'ready.json')),false);
+      assert.equal(existsSync(join(evidence,'integration.json')),false);
+      assert.equal(existsSync(join(evidence,'commit-transaction.json')),false);
+      assert.equal(stale.item.completedCommit,null);
+      assert(f.queue.storage.read().notifications.filter(note=>note.key===stale.item.key).every(note=>note.pushed===false));
+      assert.equal(command(f.root,['rev-parse','main']),baseline);
+      f.env.PRIVATE_REPOSITORY_TOKEN='approved-private-value';
+      f.queue.request(stale.item.key,'resume',f.config.approvalPhrases.resume);
+      const completed=await run(f,{timeoutMs:660000});
+      write(f.base,'pre-red-resumed.log',completed.output);
+      assert.equal(completed.item.state,'COMPLETED',completed.output+completed.item.waitingReason);
+      assert.equal(completed.item.candidateId,candidateBefore);
+      assert.equal(completed.item.executionDeadline,deadlineBefore);
+      assert.equal(completed.item.preRedResumptions.length,1);
+      assert(readFileSync(join(evidence,'baseline-inventory.json')).equals(baselineBefore));
+      assert(existsSync(join(evidence,'red.json')));
+      assert(existsSync(join(evidence,'ready.json')));
+      assert.equal(JSON.parse(readFileSync(join(evidence,'integration.json'))).authorizationSource,'contractAutoCommit');
+      assert.deepEqual(readFileSync(callsPath,'utf8').trim().split('\n').map(JSON.parse).map(call=>call.role),
+        ['scheduled-coder','scheduled-coder','scheduled-reviewer']);
+      assert.equal(command(f.root,['rev-list','--count',`${baseline}..main`]),'1');
+      assert.equal(f.queue.storage.read().active,null);
+      write(f.base,'summary.json',JSON.stringify({baseline,diagnosis:status.failure.category,
+        staleInputRejected:true,exactDiagnostic:true,candidatePreserved:true,
+        baselinePreserved:true,redAbsentBeforeApproval:true,readyAbsentBeforeApproval:true,
+        noStaleIntegration:true,approvedResumeCompleted:true,executionDeadlineUnchanged:true,
+        state:completed.item.state,head:command(f.root,['rev-parse','main']),pushed:false},null,2)+'\n');
+      return;
+    }
     if(v10StaleWorker) {
       if(v10PrivateStale) f.env.PRIVATE_REPOSITORY_TOKEN='changed-private-value';
       else if(v10ScriptEnv) f.env.ORCHESTRATOR_FIXTURE_SECRET='changed-script-value';
@@ -398,6 +519,15 @@ else process.exit(4);
       if(v10KillRevision) {
         const redPath=join(f.queue.storage.runtime,'evidence/TASK-REAL-A/red.json');
         const redBefore=readFileSync(redPath);
+        const draftCount=f.queue.storage.read().drafts.length;
+        process.env.PRIVATE_REPOSITORY_TOKEN='changed-before-revision';
+        try {
+          assert.throws(()=>enqueueTask('A',[],{parentKey:stopped.item.key,kind:'supplemental',
+            reason:'Supervised Coder was killed after sealed RED; explicitly approve a bounded fresh execution.'}),
+          /Project inputs changed after profile approval/);
+        } finally { process.env.PRIVATE_REPOSITORY_TOKEN=f.env.PRIVATE_REPOSITORY_TOKEN; }
+        assert.equal(f.queue.storage.read().drafts.length,draftCount);
+        assert(readFileSync(redPath).equals(redBefore));
         enqueueTask('A',[],{parentKey:stopped.item.key,kind:'supplemental',
           reason:'Supervised Coder was killed after sealed RED; explicitly approve a bounded fresh execution.'});
         const revision=f.queue.storage.read().items.find(item=>item.taskId==='TASK-REAL-REV-A');
@@ -429,6 +559,122 @@ else process.exit(4);
       return;
     }
     const result=await run(f,{timeoutMs:660000});
+    if(v10RedDrift) {
+      assert.equal(result.item.state,'BLOCKED',result.output+result.item.waitingReason);
+      assert.match(readFileSync(join(f.queue.storage.runtime,
+        'evidence/TASK-REAL-A/scheduled-coder-cycle-0.log'),'utf8'),/Project inputs changed after profile approval/);
+      assert.equal(existsSync(join(f.queue.storage.runtime,'evidence/TASK-REAL-A/red.json')),false);
+      assert.equal(command(f.root,['rev-parse','main']),baseline,'RED entry drift must not reach target branch');
+      assert.equal(f.queue.storage.read().active,null);
+      assert(existsSync(result.item.taskRoot),'blocked candidate must remain inspectable');
+      write(f.base,'summary.json',JSON.stringify({baseline,redBlocked:true,state:result.item.state,
+        candidateRetained:true,active:null,head:command(f.root,['rev-parse','main']),pushed:false},null,2)+'\n');
+      return;
+    }
+    if(v10ReviewStartDrift) {
+      const evidence=join(f.queue.storage.runtime,'evidence/TASK-REAL-A');
+      assert.equal(result.item.state,'BLOCKED',result.output+result.item.waitingReason);
+      assert.match(result.output,/Project inputs changed after profile approval/);
+      assert(existsSync(join(evidence,'red.json')));
+      assert(existsSync(join(evidence,'ready.json')));
+      assert.equal(existsSync(join(evidence,'review.json')),false);
+      assert.equal(command(f.root,['rev-parse','main']),baseline);
+      assert(existsSync(result.item.taskRoot),'sealed candidate must remain inspectable');
+      write(f.base,'summary.json',JSON.stringify({baseline,reviewStartBlocked:true,state:result.item.state,
+        readyRetained:true,head:command(f.root,['rev-parse','main']),pushed:false},null,2)+'\n');
+      return;
+    }
+    if(v10ReviewSubmitDrift) {
+      const evidence=join(f.queue.storage.runtime,'evidence/TASK-REAL-A');
+      assert.equal(result.item.state,'BLOCKED',result.output+result.item.waitingReason);
+      assert.match(readFileSync(join(evidence,'scheduled-reviewer-cycle-0.log'),'utf8'),
+        /Project inputs changed after profile approval/);
+      assert(existsSync(join(evidence,'red.json')));
+      assert(existsSync(join(evidence,'ready.json')));
+      assert.equal(existsSync(join(evidence,'review.json')),false);
+      assert.equal(command(f.root,['rev-parse','main']),baseline);
+      assert(existsSync(result.item.taskRoot),'sealed candidate must remain inspectable');
+      write(f.base,'summary.json',JSON.stringify({baseline,reviewSubmitBlocked:true,state:result.item.state,
+        readyRetained:true,head:command(f.root,['rev-parse','main']),pushed:false},null,2)+'\n');
+      return;
+    }
+    if(v10PreMergeDrift) {
+      assert(existsSync(join(f.base,'pre-merge-drift.injected')),'verified transaction was not reached');
+      assert.equal(result.item.state,'INTEGRATION_BLOCKED',result.output+result.item.waitingReason);
+      assert.match(result.item.waitingReason,/Project inputs changed after profile approval/);
+      assert.equal(command(f.root,['rev-parse','main']),baseline,'drifted input must not reach target branch');
+      const evidence=join(f.queue.storage.runtime,'evidence/TASK-REAL-A');
+      assert.equal(existsSync(join(evidence,'integration.json')),false);
+      const transactionPath=join(evidence,'commit-transaction.json');
+      const transactionBefore=JSON.parse(readFileSync(transactionPath));
+      assert.equal(transactionBefore.stage,'VERIFIED');
+      assert.equal(transactionBefore.pushed,false);
+      assert(existsSync(result.item.taskRoot),'verified candidate must remain available for recovery');
+      assert(f.queue.storage.read().notifications.filter(note=>note.key===result.item.key).every(note=>note.pushed===false));
+      if(v10VerifiedRecover) {
+        const redBefore=readFileSync(join(evidence,'red.json'));
+        const readyBefore=readFileSync(join(evidence,'ready.json'));
+        const candidateBefore=result.item.candidateId,deadlineBefore=result.item.executionDeadline;
+        const ledgerPath=join(evidence,'stage-recovery/verification-integration.json');
+        const ledgerBefore=readFileSync(ledgerPath);
+        try {
+          writeFileSync(ledgerPath,JSON.stringify({...JSON.parse(ledgerBefore),state:'BLOCKED'}));
+          assert.throws(()=>f.queue.request(result.item.key,'recover'),/Verified integration evidence changed before recovery/);
+        } finally { writeFileSync(ledgerPath,ledgerBefore); }
+        f.queue.request(result.item.key,'recover');
+        const stale=await run(f,{timeoutMs:120000});
+        write(f.base,'verified-recover-stale.log',stale.output);
+        assert.equal(stale.item.state,'INTEGRATION_BLOCKED',stale.output+stale.item.waitingReason);
+        assert.match(stale.item.waitingReason,/Project inputs changed after profile approval/);
+        assert.equal(stale.item.candidateId,candidateBefore);
+        assert.equal(stale.item.executionDeadline,deadlineBefore);
+        assert.equal(command(f.root,['rev-parse','main']),baseline);
+        assert.equal(existsSync(join(evidence,'integration.json')),false);
+        const staleTransaction=JSON.parse(readFileSync(transactionPath));
+        assert.equal(staleTransaction.stage,'VERIFIED');
+        assert.equal(staleTransaction.id,transactionBefore.id);
+        assert.equal(staleTransaction.commit,transactionBefore.commit);
+        assert.equal(staleTransaction.pushed,false);
+        assert(readFileSync(join(evidence,'red.json')).equals(redBefore));
+        assert(readFileSync(join(evidence,'ready.json')).equals(readyBefore));
+        assert(f.queue.storage.read().notifications.filter(note=>note.key===stale.item.key).every(note=>note.pushed===false));
+        write(f.root,'private.properties','repository.user=approved\n');
+        f.queue.request(stale.item.key,'recover');
+        const recovered=await run(f,{timeoutMs:300000});
+        write(f.base,'verified-recover-restored.log',recovered.output);
+        assert.equal(recovered.item.state,'COMPLETED',recovered.output+recovered.item.waitingReason);
+        assert.equal(recovered.item.candidateId,candidateBefore);
+        assert.equal(recovered.item.executionDeadline,deadlineBefore);
+        assert.equal(recovered.item.completedCommit,transactionBefore.commit);
+        assert.equal(JSON.parse(readFileSync(transactionPath)).id,transactionBefore.id);
+        assert.equal(JSON.parse(readFileSync(transactionPath)).stage,'COMPLETED');
+        assert.equal(JSON.parse(readFileSync(transactionPath)).pushed,false);
+        assert(readFileSync(join(evidence,'red.json')).equals(redBefore));
+        assert(readFileSync(join(evidence,'ready.json')).equals(readyBefore));
+        assert.equal(command(f.root,['rev-list','--count',`${baseline}..main`]),'1');
+        assert.equal(f.queue.storage.read().active,null);
+        write(f.base,'summary.json',JSON.stringify({baseline,verifiedTransaction:true,
+          staleRecoverRejected:true,exactDiagnostic:true,originalCandidatePreserved:true,
+          redAndReadyUnchanged:true,restoredRecoverCompleted:true,
+          originalTransactionId:transactionBefore.id,commit:transactionBefore.commit,
+          head:command(f.root,['rev-parse','main']),pushed:false},null,2)+'\n');
+        return;
+      }
+      write(f.base,'summary.json',JSON.stringify({baseline,driftInjected:true,state:result.item.state,
+        head:command(f.root,['rev-parse','main']),pushed:false},null,2)+'\n');
+      return;
+    }
+    if(v10IntegrationDrift) {
+      assert(existsSync(join(f.base,'integration-drift.injected')),'integration verification did not run');
+      assert.equal(result.item.state,'INTEGRATION_BLOCKED',result.output+result.item.waitingReason);
+      assert.match(result.item.waitingReason,/Project inputs changed after profile approval/);
+      assert.equal(command(f.root,['rev-parse','main']),baseline,'drifted input must not reach target branch');
+      assert.equal(existsSync(join(f.queue.storage.runtime,'evidence/TASK-REAL-A/integration.json')),false);
+      assert(f.queue.storage.read().notifications.filter(note=>note.key===result.item.key).every(note=>note.pushed===false));
+      write(f.base,'summary.json',JSON.stringify({baseline,driftInjected:true,state:result.item.state,
+        head:command(f.root,['rev-parse','main']),pushed:false},null,2)+'\n');
+      return;
+    }
     if(v10StageDrift) {
       assert.equal(result.item.state,'BLOCKED',result.output+result.item.waitingReason);
       assert(existsSync(join(f.queue.storage.runtime,'evidence/TASK-REAL-A/red.json')));

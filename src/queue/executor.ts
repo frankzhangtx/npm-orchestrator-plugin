@@ -464,7 +464,9 @@ export class QueueExecutor {
     if (transaction.stage === "COMMITTED") {
       invariant(git(workspace.taskRoot, ["rev-parse", "HEAD"]) === transaction.commit, "Candidate workspace HEAD changed");
       helper(workspace.taskRoot, "automation_worktree_is_clean", [workspace.taskRoot], this.run.id);
+      this.assertAdaptationFresh();
       await script(workspace.taskRoot, "verify-integration.sh", [item.taskId, transaction.baselineHead, transaction.commit], this.run.id);
+      this.assertAdaptationFresh();
       helper(workspace.taskRoot, "automation_worktree_is_clean", [workspace.taskRoot], this.run.id);
       transaction.stage = "VERIFIED";
       atomicJson(transactionPath, transaction);
@@ -484,6 +486,7 @@ export class QueueExecutor {
       invariant(git(item.sourceRoot, ["symbolic-ref", "--short", "HEAD"]) === item.targetBranch, "Source root no longer on target branch");
       helper(item.sourceRoot, "automation_worktree_is_clean", [item.sourceRoot], this.run.id);
       if (current !== transaction.commit) {
+        this.assertAdaptationFresh();
         // --ff-only cannot synthesize an unverified merge. Disable hooks in this
         // deterministic integration path; authorization never includes them.
         git(item.sourceRoot, ["-c", "core.hooksPath=/dev/null", "merge", "--ff-only", transaction.commit]);
@@ -676,7 +679,8 @@ export class QueueExecutor {
         }
       }
       const state = this.state();
-      if (this.run.kind === "revalidate" || !["BLOCKED", "TEST_FAILED", "NEEDS_HUMAN", "BASELINE_REVIEW", "AWAITING_HUMAN"].includes(state)) this.setState(state === "INTEGRATING" ? "INTEGRATION_BLOCKED" : "BLOCKED", error);
+      if (this.run.kind === "revalidate" || !["BLOCKED", "TEST_FAILED", "NEEDS_HUMAN", "BASELINE_REVIEW", "AWAITING_HUMAN"].includes(state))
+        this.setState(state === "INTEGRATING" || (this.run.kind === "recover" && state === "INTEGRATION_BLOCKED") ? "INTEGRATION_BLOCKED" : "BLOCKED", error);
       const recovery = this.item().baselineRecovery;
       if (recovery?.failure) error += `; baseline ${String(recovery.failure.category)}/${String(recovery.failure.reasonCode)}; ${recovery.nextRunAt === null ? recovery.waitingReason ?? "explicit recovery required" : `retry scheduled for ${new Date(recovery.nextRunAt).toISOString()}`}`;
     } finally {

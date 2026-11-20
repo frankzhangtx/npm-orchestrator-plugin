@@ -141,6 +141,13 @@ export async function supervise(queue: TaskQueue, runId: string): Promise<void> 
       const env = { ...process.env, AUTOMATION_WORKER_TOKEN: run.supervision.token };
       const child = spawn(process.execPath, [entry, "_worker", runId, queue.storage.root], { cwd: queue.storage.root, env, detached: true, stdio: "inherit" });
       child.on("error", () => { /* A missing registered worker fails closed below. */ });
+      // The supervisor created this detached child with the ownership token.
+      // Record its exact birth identity before a fast rejected Worker can lose
+      // the environment marker while exiting on macOS.
+      const spawned = child.pid === undefined ? null : processIdentity(child.pid);
+      if (spawned) update(queue, runId, owner, current => {
+        current.supervision!.known.push({ ...spawned, ppid: process.pid, pgid: spawned.pid, owned: true });
+      });
       child.unref(); launched = true;
     }
     let previousClock = Date.now(), emptySnapshots = 0;
