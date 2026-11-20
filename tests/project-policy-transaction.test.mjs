@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {applyProjectPolicy,applyProjectPolicyWithinScope,previewProjectPolicy,rollbackProjectPolicy} from '../dist/index.js';
 import {projectIdentity} from '../dist/adaptation/fingerprint.js';
+import {recoverLock} from '../dist/queue/storage.js';
 
 function fixture() {
   const root=mkdtempSync(join(tmpdir(),'project-policy-'));
@@ -160,5 +161,40 @@ test('reopened policy ignores an interrupted temporary write',()=>{
     assert.equal(valid.status,0,valid.stderr);
     assert.equal(JSON.parse(valid.stdout).status,'unchanged');
     assert.deepEqual(JSON.parse(readFileSync(path,'utf8')),f.policy);
+  }finally{rmSync(f.root,{recursive:true,force:true});}
+});
+
+test('force-killed policy apply reopens one complete version after explicit dead-owner recovery',()=>{
+  const f=fixture();
+  try {
+    const candidate=join(f.root,'candidate-policy.json');
+    writeFileSync(candidate,JSON.stringify(f.policy));
+    const preview=previewProjectPolicy(f.root,f.policy);
+    const target=join(f.root,'automation/project-verification-policy.json');
+    const preload=join(f.root,'kill-after-policy-rename.mjs');
+    writeFileSync(preload,`import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+const rename=fs.renameSync;
+fs.renameSync=(from,to)=>{rename(from,to);if(String(to).endsWith('/automation/project-verification-policy.json'))process.kill(process.pid,'SIGKILL');};
+syncBuiltinESMExports();\n`);
+    const cli=fileURLToPath(new URL('../dist/cli.js',import.meta.url));
+    const killed=spawnSync(process.execPath,[cli,'project-policy','apply',f.root,candidate,
+      'absent',preview.candidateSha256],{encoding:'utf8',timeout:15000,
+      env:{...process.env,NODE_OPTIONS:`--import=${preload}`}});
+    assert.equal(killed.signal,'SIGKILL',JSON.stringify({status:killed.status,stdout:killed.stdout,stderr:killed.stderr}));
+    assert.deepEqual(JSON.parse(readFileSync(target,'utf8')),f.policy);
+    const lock=join(f.root,'.git/automation-runtime/locks/queue.transaction.lock');
+    assert.equal(existsSync(lock),true);
+    assert.equal(recoverLock(lock),true);
+    const reopened=spawnSync(process.execPath,[cli,'project-policy','preview',f.root,candidate],
+      {encoding:'utf8',timeout:15000});
+    assert.equal(reopened.status,0,reopened.stderr);
+    const current=JSON.parse(reopened.stdout);
+    assert.equal(current.status,'unchanged');
+    const repeat=spawnSync(process.execPath,[cli,'project-policy','apply',f.root,candidate,
+      current.currentSha256,current.candidateSha256],{encoding:'utf8',timeout:15000});
+    assert.equal(repeat.status,0,repeat.stderr);
+    assert.equal(JSON.parse(repeat.stdout).status,'unchanged');
+    assert.deepEqual(JSON.parse(readFileSync(target,'utf8')),f.policy);
   }finally{rmSync(f.root,{recursive:true,force:true});}
 });

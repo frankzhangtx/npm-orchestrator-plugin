@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import { recheckProjectProfileInputs } from "../dist/adaptation/fingerprint.js";
 import { profileFactsSha256 } from "../dist/adaptation/policy.js";
 import { QueueExecutor } from "../dist/queue/executor.js";
 import { queueCli } from "../dist/queue/cli.js";
-import { processIdentity } from "../dist/queue/storage.js";
+import { processIdentity, recoverLock } from "../dist/queue/storage.js";
 
 function fixture(operation) {
   const root = mkdtempSync(join(tmpdir(), "orchestrator-profile-store-"));
@@ -237,6 +237,36 @@ test("reopened profile ignores an interrupted temporary write", () => {
     const reopened = spawnSync(process.execPath, [cli, "project-profile", "show", root], { encoding: "utf8" });
     assert.equal(reopened.status, 0, reopened.stderr);
     assert.equal(JSON.parse(reopened.stdout).sha256, before.sha256);
+    assert.equal(refreshProjectProfile(options).status, "unchanged");
+  });
+});
+
+test("force-killed profile refresh reopens one complete snapshot after dead-owner recovery", () => {
+  fixture((root) => {
+    const options = {targetDirectory:root,level:"static"};
+    refreshProjectProfile(options);
+    const before = readStoredProjectProfile(root);
+    writeFileSync(join(root, "app/build.gradle"), "plugins { id 'com.android.library' }\n");
+    const preload = join(root, "kill-after-profile-rename.mjs");
+    writeFileSync(preload, `import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+const rename=fs.renameSync;
+fs.renameSync=(from,to)=>{rename(from,to);if(/\\/project-profiles\\/[a-f0-9]{64}\\.json$/.test(String(to)))process.kill(process.pid,'SIGKILL');};
+syncBuiltinESMExports();
+delete process.env.NODE_OPTIONS;\n`);
+    const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+    const killed = spawnSync(process.execPath, [cli, "project-profile", "refresh", root, "static"],
+      { encoding: "utf8", timeout: 15000, env: { ...process.env, NODE_OPTIONS: `--import=${preload}` } });
+    assert.equal(killed.signal, "SIGKILL", JSON.stringify({status:killed.status,stderr:killed.stderr}));
+    const after = readStoredProjectProfile(root);
+    assert.notEqual(after.sha256, before.sha256);
+    const lock = join(root, ".git/automation-runtime/locks/queue.transaction.lock");
+    assert.equal(existsSync(lock), true);
+    assert.equal(recoverLock(lock), true);
+    const reopened = spawnSync(process.execPath, [cli, "project-profile", "show", root],
+      { encoding: "utf8", timeout: 15000 });
+    assert.equal(reopened.status, 0, reopened.stderr);
+    assert.equal(JSON.parse(reopened.stdout).sha256, after.sha256);
     assert.equal(refreshProjectProfile(options).status, "unchanged");
   });
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -28,6 +28,33 @@ test("human fixed mode waits before commit, integrates only the accepted candida
     assert.equal(command(f.root, ["status", "--porcelain"]), "");
     assert.equal(f.queue.reserve().key, "TASK-B@1");
   } finally { f.cleanup(); }
+});
+
+test("another project and candidate cannot reuse a sealed Review result", { timeout: 180000 }, async () => {
+  const source = fixture();
+  const target = fixture();
+  try {
+    enqueue(source, "TASK-SOURCE");
+    enqueue(target, "TASK-TARGET");
+    const left = await run(source);
+    const right = await run(target);
+    assert.equal(left.item.state, "AWAITING_HUMAN", left.output);
+    assert.equal(right.item.state, "AWAITING_HUMAN", right.output);
+    assert.notEqual(left.item.sourceRoot, right.item.sourceRoot);
+    assert.notEqual(left.item.candidateId, right.item.candidateId);
+    const targetHead = command(target.root, ["rev-parse", "main"]);
+    copyFileSync(join(source.queue.storage.runtime, "evidence/TASK-SOURCE/review.json"),
+      join(target.queue.storage.runtime, "evidence/TASK-TARGET/review.json"));
+    target.queue.request(right.item.key, "integrate", target.config.approvalPhrases.acceptance, right.item.candidateId);
+    const agentCalls = readFileSync(join(target.base, "agent-calls.jsonl"));
+    const rejected = await run(target);
+    assert.equal(rejected.item.state, "AWAITING_HUMAN", rejected.output + rejected.item.waitingReason);
+    assert.match(rejected.item.waitingReason, /candidate lacks matching independent review and quality evidence/i);
+    assert(readFileSync(join(target.base, "agent-calls.jsonl")).equals(agentCalls));
+    assert.equal(rejected.item.completedCommit, null);
+    assert.equal(command(target.root, ["rev-parse", "main"]), targetHead);
+    assert.equal(source.queue.item(left.item.key).state, "AWAITING_HUMAN");
+  } finally { source.cleanup(); target.cleanup(); }
 });
 
 test("queue ownership accepts OpenCode command descendants in a separate process group", { timeout: 180000 }, async () => {

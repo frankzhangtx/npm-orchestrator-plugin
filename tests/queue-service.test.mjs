@@ -7,6 +7,7 @@ import test from "node:test";
 import { isAlive, processIdentity, processGroupAlive, fileLock, recoverLock } from "../dist/queue/storage.js";
 import { serviceStatus, wakeService } from "../dist/queue/service.js";
 import { fixture, draft, enqueue } from "./queue-fixture.mjs";
+import { refreshProjectProfile } from "../dist/adaptation/profile-store.js";
 
 const cli = fileURLToPath(new URL('../dist/queue/cli.js', import.meta.url));
 async function until(predicate, description, timeout = 60000) {
@@ -32,6 +33,9 @@ test("concurrent daemons and repeated wakeups share one executor; restarting sch
     await until(() => Boolean(f.queue.storage.read().active?.worker), 'worker start');
     const first = f.queue.storage.read().active;
     assert.ok(first.worker);
+    assert.throws(() => refreshProjectProfile({ targetDirectory: f.root, level: "static", environment: f.env }),
+      /cannot change while queue work or sealed tasks remain active/);
+    assert.equal(f.queue.storage.read().active.id, first.id);
     enqueue(f, "TASK-B");
     for (let count = 0; count < 8; count++) wakeService(f.queue);
     assert.equal(f.queue.storage.read().active.id, first.id);
