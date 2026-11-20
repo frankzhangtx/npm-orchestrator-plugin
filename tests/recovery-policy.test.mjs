@@ -44,6 +44,7 @@ test("classification distinguishes environment, history, preparation, implementa
     ["baseline-full", "java.net.SocketTimeoutException: Read timed out", "", "environment", true],
     ["baseline-inventory", "Received status code 429 from server", "EXECUTION_FAILURE", "environment", true],
     ["baseline-full", "AuthenticationError: invalid credentials", "", "configuration", false],
+    ["baseline-full", "Build analysis fingerprint changed", "BUILD_POLICY_STALE", "compatibility", false],
     ["baseline-inventory", "java.net.SocketTimeoutException", "BASELINE_NOT_GREEN", "baselineFailure", false],
     ["baseline-full", "There were failing tests. ECONNRESET", "", "baselineFailure", false],
     ["red", "Compilation failed. HTTP 429", "", "testPreparation", false],
@@ -74,6 +75,19 @@ test("retry budgets and backoff survive serialization, do not spend repair budge
   assert.equal(retryDecision(recoveryPolicy, record, "manual", 14000).allowed, true);
   record.attempts.push({ ...first, mode: "manual" });
   assert.match(retryDecision(recoveryPolicy, record, "manual", 15000).reason, /manual retry budget/);
+});
+
+test("a classified adapter mismatch and a deterministic business failure cannot retry the same input", () => {
+  for (const [phase, reasonCode, log] of [
+    ["baseline-full", "BUILD_POLICY_MISMATCH", "Build policy mismatch"],
+    ["green", "CASE_EXPECTATION_MISMATCH", "Observed result differs from expectation"],
+  ]) {
+    const failure = classifyFailure({ phase, reasonCode, log, exitCode: 1 });
+    const record = { startedAt: 10000, attempts: [{ mode: "initial", state: "FAILED", failure }] };
+    assert.equal(failure.retryable, false);
+    assert.match(retryDecision(recoveryPolicy, record, "auto", 11000).reason, /requires correction or a revised contract/);
+    assert.match(retryDecision(recoveryPolicy, record, "manual", 11000).reason, /requires correction or a revised contract/);
+  }
 });
 
 test("successful or signal-terminated commands cannot acquire network retry authority from log text", () => {

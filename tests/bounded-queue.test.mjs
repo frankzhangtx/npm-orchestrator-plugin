@@ -37,7 +37,9 @@ function setup({ retry = false, compatibilityFailure = false, supplemental = fal
   gradle = gradle.replace('JSON.stringify({cwd:process.cwd(),args,at:Date.now()})',
     "JSON.stringify({cwd:process.cwd(),args,at:Date.now(),head:require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),stage:process.env.AUTOMATION_STAGE_RECOVERY_PHASE??null,inventoryPhase:args.some(a=>a.startsWith('-Dorchestrator.inventoryRequest='))?JSON.parse(fs.readFileSync(args.find(a=>a.startsWith('-Dorchestrator.inventoryRequest=')).split('=').slice(1).join('='))).phase:null})");
   gradle = gradle.replace("const part=inventoryArg?'inventory':", "const part=args.includes(':app:lintDebug')?'lint':inventoryArg?'inventory':");
-  gradle = gradle.replaceAll("fs.existsSync('app/src/main/java/'+id+'.kt')", `fs.existsSync('app/src/main/java/${id}.kt')`);
+  // The shared fixture now chooses its production path through trialV10.
+  // Keep the bounded task's fixed source path aligned in both collectors.
+  gradle = gradle.replaceAll("fs.existsSync('app/src/main/java/'+(false?'TASK-TRIAL':id)+'.kt')", `fs.existsSync('app/src/main/java/${id}.kt')`);
   writeFileSync(join(f.root, 'gradlew'), gradle);
   command(f.root, ['add', 'automation/config.json', 'gradlew', testFile]); command(f.root, ['commit', '-qm', 'Prepare exact verification fixture']);
   return f;
