@@ -3,6 +3,7 @@ import test from 'node:test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture, taskContract, command, run } from './queue-fixture.mjs';
+import { refreshProjectProfile } from '../dist/adaptation/profile-store.js';
 
 const id = 'TASK-BOUNDED-QUEUE';
 const testClass = 'BoundedQueueTest';
@@ -145,6 +146,17 @@ test('V9 resumes before RED without replacing baseline or resetting preparation 
   assert.equal(status.failure.category,'compatibility',JSON.stringify(status));
   assert.equal(existsSync(join(directory,'red.json')),false);
   const deadline=first.item.executionDeadline;
+  const counters=structuredClone({baselineRecovery:first.item.baselineRecovery,
+    stageRecovery:first.item.stageRecovery,preRedResumptions:first.item.preRedResumptions});
+  const attemptsBefore=readFileSync(join(directory,'inventory-status.json'));
+  assert.throws(()=>refreshProjectProfile({targetDirectory:f.root,level:'static',environment:f.env}),
+    /queue work or sealed tasks remain active/);
+  const afterScan=f.queue.item(first.item.key);
+  assert.equal(afterScan.key,first.item.key);
+  assert.equal(afterScan.executionDeadline,deadline);
+  assert.deepEqual({baselineRecovery:afterScan.baselineRecovery,stageRecovery:afterScan.stageRecovery,
+    preRedResumptions:afterScan.preRedResumptions},counters);
+  assert(readFileSync(join(directory,'inventory-status.json')).equals(attemptsBefore));
   // The next Coder revision changes its test source; unchanged deterministic inputs cannot retry.
   const agent=join(f.bin,'opencode');
   writeFileSync(agent,readFileSync(agent,'utf8').replace('import org.junit.Test', '// corrected compatibility input\\nimport org.junit.Test').replace('if(priorCalls.filter(call=>call.id===id&&call.role===role).length>1)', `if(priorCalls.filter(call=>call.id===id&&call.role===role).length>1 && fs.existsSync(${JSON.stringify(join(directory,'red.json'))}))`));

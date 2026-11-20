@@ -172,6 +172,34 @@ test("deadline stops TERM-resistant Gradle and its detached child, retains evide
   }
 });
 
+test("integration timeout retains an already spent baseline recovery allowance and original deadline", { timeout: 240000 }, async () => {
+  const f = fixture({ inventoryMode: true, workspaceStrategy: "inPlaceExclusive", commitPolicy: "autoCommit", workerHang: "integration",
+    baselineFault: { stage: "full", failures: 1, message: "java.net.SocketTimeoutException" } });
+  try {
+    const contract = { ...taskContract(f, "TASK-COMMIT"), schemaVersion: 6,
+      recovery: { ...recovery, maxEnvironmentRetries: 1, maxSameFailureRetries: 1 }, execution };
+    const draft = f.queue.draft({ contract, plan: "# Retain recovery accounting through a supervised integration timeout\n", ...f.queue.snapshot() });
+    f.queue.enqueue(draft.key, draft.digest, f.queue.approvalText(draft));
+    const first = await run(f);
+    assert.equal(first.item.state, "BLOCKED", first.output);
+    assert.equal(first.item.baselineRecovery?.failure?.category, "environment");
+    const delay = first.item.baselineRecovery.nextRunAt - Date.now();
+    if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay + 10));
+    const running = run(f);
+    await until(() => existsSync(join(f.base, "hanging-processes.json")), "integration hang after baseline recovery");
+    const ledger = join(f.queue.storage.runtime, "evidence/TASK-COMMIT/baseline-recovery.json");
+    const during = JSON.parse(readFileSync(ledger, "utf8"));
+    const itemDuring = f.queue.item(first.item.key);
+    assert.equal(during.state, "COMPLETE");
+    assert.equal(during.attempts.filter(attempt => attempt.mode === "auto").length, 1);
+    const stopped = await running;
+    assert.equal(stopped.item.state, "INTEGRATION_BLOCKED", stopped.output + stopped.item.waitingReason);
+    assert.equal(stopped.item.executionDeadline, itemDuring.executionDeadline);
+    assert.deepEqual(stopped.item.baselineRecovery, itemDuring.baselineRecovery);
+    assert.deepEqual(JSON.parse(readFileSync(ledger, "utf8")), during);
+  } finally { await cleanup(f); }
+});
+
 test("scheduler and supervisor restart retain the live Worker, stage deadline and termination budget", { timeout: 180000 }, async () => {
   const f = fixture({ inventoryMode: true, workerHang: true });
   const cli = fileURLToPath(new URL("../dist/queue/cli.js", import.meta.url));

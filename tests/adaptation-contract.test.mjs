@@ -225,6 +225,27 @@ test('V10 queue preview and approval bind the committed project policy source',(
     refreshProjectProfile({targetDirectory:f.root,level:'static',environment:process.env});
     const item=f.queue.enqueue(draft.key,draft.digest,f.queue.approvalText(draft));
     assertAuthorized(item);
+    // An adapter identity change on an already approved V10 item must fail at
+    // the queue boundary without replacing its original clock or recovery use.
+    const originalItem=f.queue.item(item.key);
+    const deadline=Date.now()+120000;
+    f.queue.storage.transaction(document=>{
+      const pending=document.items.find(value=>value.key===item.key);
+      pending.executionDeadline=deadline;
+      pending.preRedResumptions=[{phase:'red',ledgerSha256:'a'.repeat(64)}];
+      pending.contract.adaptation.adapterIds=['changed-adapter'];
+    });
+    assert.equal(f.queue.reserve(),null);
+    const rejected=f.queue.item(item.key);
+    assert.match(rejected.waitingReason,/fresh approval required/);
+    assert.equal(rejected.key,item.key);
+    assert.equal(rejected.executionDeadline,deadline);
+    assert.equal(rejected.preRedResumptions.length,1);
+    assert.equal(rejected.runId,null);
+    assert.equal(f.queue.storage.read().runs.length,0);
+    f.queue.storage.transaction(document=>{
+      document.items[document.items.findIndex(value=>value.key===item.key)]=originalItem;
+    });
     const arguments_=gradleArguments(c,[':app:testDebugUnitTest'],f.config,f.root);
     assert(arguments_.includes('-Dorchestrator.buildMode=compatible'));
     const swappedStage=structuredClone(c);
