@@ -32,7 +32,7 @@ const expectedBaselineHashes = new Map([
   ["automation/verification/device-lease.cjs", "2301b236c284f6a63f58029b2e2e281a1a8fe62d64deb8fc78e9b4e60713c937"],
   ["automation/verification/device-execution.cjs", "06779d4925362b75bee1457b464b9116a108032093928c796f15d59fd8d8b8c0"],
   ["automation/verification/inventory.cjs", "0df38ebbe0a1f89981a329e176394ed79bec7cf6427c66cc4278dc8ab0a5136e"],
-  ["automation/verification/collect.init.gradle", "7c2cc3c796a26119f73b7925bf589bf29919619d5a87418dd5bde6ee89ca93e3"],
+  ["automation/verification/collect.init.gradle", "8abe0f15139a480b79ddad245854194f3d24185fdaaa568136dd10e282486f98"],
   [
     "automation/config.json",
     "35f3c4ab3d9e9cc4f37d20d4eed07c4761e8b073b5afad5962fccbf12801aaed",

@@ -4,6 +4,10 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.TestDescriptor
 import org.gradle.api.tasks.testing.TestListener
 import org.gradle.api.tasks.testing.TestResult
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.StandardOpenOption
 
 // All three phases use this collector. Never infer execution from existing XML.
 // Gradle 6.7.1 does not expose command-line -D properties through System yet
@@ -17,20 +21,43 @@ if (!requestFile.isAbsolute() || !requestFile.isFile() || !requestFile.canRead()
     throw new GradleException('Invalid orchestrator.inventoryRequest: an existing readable absolute file is required')
 }
 def request = new JsonSlurper().parse(requestFile)
+def identityText = gradle.startParameter.systemPropertiesArgs['orchestrator.buildIdentities'] ?: System.getProperty('orchestrator.buildIdentities')
+def buildIdentities = identityText ? new JsonSlurper().parseText(identityText).collectEntries { root, id ->
+    [(new File(root as String).canonicalPath): id]
+} : [:]
 def outputFile = new File(request.output as String)
 def append = { Map value ->
-    synchronized (outputFile) {
-        outputFile << JsonOutput.toJson(value + [runId: request.runId]) << '\n'
+    def bytes = (JsonOutput.toJson(value + [runId: request.runId]) + '\n').getBytes('UTF-8')
+    def channel = FileChannel.open(outputFile.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+    def lock = null
+    try {
+        for (int attempt = 0; attempt < 1000 && lock == null; attempt++) {
+            try { lock = channel.lock() }
+            catch (OverlappingFileLockException ignored) { Thread.sleep(10) }
+        }
+        if (lock == null) throw new GradleException('Inventory event stream lock timed out')
+        channel.position(channel.size())
+        def buffer = ByteBuffer.wrap(bytes)
+        while (buffer.hasRemaining()) channel.write(buffer)
+    } finally {
+        if (lock != null) lock.release()
+        channel.close()
     }
 }
-append([kind: 'start', phase: request.phase, gradleVersion: gradle.gradleVersion])
+if (gradle.parent == null) append([kind: 'start', phase: request.phase, gradleVersion: gradle.gradleVersion])
 def filtersByTask = request.targets.groupBy { it.gradleTask }.collectEntries { path, targets ->
     [(path): targets.collect { it.filter }.unique().sort()]
+}
+def qualifiedPath = { task ->
+    def root = task.project.rootProject.projectDir.canonicalPath
+    def buildId = buildIdentities ? buildIdentities[root] : (gradle.parent == null ? ':' : null)
+    if (buildId == null) return null
+    buildId == ':' ? task.path : buildId + task.path
 }
 // Keep dry-run source discovery independent of Android output providers.
 // Real output metadata is collected after producer tasks have executed.
 def recordTask = { task, boolean discovery ->
-    def path = task.path
+    def path = qualifiedPath(task)
     def filters = filtersByTask[path]
     def roots = [] as Set
     def android = task.project.extensions.findByName('android')
@@ -74,7 +101,8 @@ def recordTask = { task, boolean discovery ->
 }
 gradle.taskGraph.whenReady { graph ->
     filtersByTask.each { path, filters ->
-        def task = graph.allTasks.find { it.path == path }
+        def task = graph.allTasks.find { qualifiedPath(it) == path }
+        if (task == null) return
         if (!(task instanceof Test)) throw new GradleException("Inventory target must resolve to an exact Test task: ${path}")
         if (gradle.startParameter.dryRun) recordTask(task, true)
         task.outputs.upToDateWhen { false }
@@ -114,14 +142,14 @@ gradle.taskGraph.whenReady { graph ->
 }
 // beforeTask also records skipped/NO-SOURCE tasks for inventory validation.
 gradle.taskGraph.beforeTask { task ->
-    if (filtersByTask.containsKey(task.path)) recordTask(task, false)
+    if (filtersByTask.containsKey(qualifiedPath(task))) recordTask(task, false)
 }
 gradle.taskGraph.afterTask { task, state ->
-    if (filtersByTask.containsKey(task.path)) append([kind: 'taskEnd', taskPath: task.path,
+    if (filtersByTask.containsKey(qualifiedPath(task))) append([kind: 'taskEnd', taskPath: qualifiedPath(task),
         executed: state.executed, skipped: state.skipped, noSource: state.noSource,
         upToDate: state.upToDate, skipMessage: state.skipMessage,
         failure: state.failure == null ? null : state.failure.toString()])
 }
 gradle.buildFinished { result ->
-    append([kind: 'end', failure: result.failure == null ? null : result.failure.toString()])
+    if (gradle.parent == null) append([kind: 'end', failure: result.failure == null ? null : result.failure.toString()])
 }
