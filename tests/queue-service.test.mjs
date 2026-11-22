@@ -8,6 +8,8 @@ import { isAlive, processIdentity, processGroupAlive, fileLock, recoverLock } fr
 import { serviceStatus, wakeService } from "../dist/queue/service.js";
 import { fixture, draft, enqueue } from "./queue-fixture.mjs";
 import { refreshProjectProfile } from "../dist/adaptation/profile-store.js";
+import { applyProjectPolicy, previewProjectPolicy } from "../dist/adaptation/policy-transaction.js";
+import { projectIdentity } from "../dist/adaptation/fingerprint.js";
 
 const cli = fileURLToPath(new URL('../dist/queue/cli.js', import.meta.url));
 async function until(predicate, description, timeout = 60000) {
@@ -35,6 +37,12 @@ test("concurrent daemons and repeated wakeups share one executor; restarting sch
     assert.ok(first.worker);
     assert.throws(() => refreshProjectProfile({ targetDirectory: f.root, level: "static", environment: f.env }),
       /cannot change while queue work or sealed tasks remain active/);
+    const policy = { version: 1, projectIdentity: projectIdentity(f.root, f.root), buildMode: "compatible",
+      allowedTaskPaths: [":app:testDebugUnitTest"], allowedEnvironmentKeys: [], enabledKinds: ["unit"] };
+    const proposal = previewProjectPolicy(f.root, policy);
+    assert.throws(() => applyProjectPolicy(f.root, policy, null, proposal.candidateSha256),
+      /queue work or sealed tasks remain active/);
+    assert.equal(existsSync(join(f.root, "automation/project-verification-policy.json")), false);
     assert.equal(f.queue.storage.read().active.id, first.id);
     enqueue(f, "TASK-B");
     for (let count = 0; count < 8; count++) wakeService(f.queue);
