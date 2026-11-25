@@ -27,7 +27,7 @@ function setup({ runtimeDrift = false, ...options } = {}) {
   const testFile = join(f.root, `app/src/test/java/${id}Test.kt`), product = join(f.root, `app/src/main/java/${id}.kt`);
   writeFileSync(testFile, original);
   const wrapper = join(f.root, 'gradlew');
-  let wrapperSource = readFileSync(wrapper, 'utf8').replaceAll("fs.existsSync('app/src/main/java/'+id+'.kt')", `fs.existsSync(${JSON.stringify(`app/src/main/java/${id}.kt`)})`);
+  let wrapperSource = readFileSync(wrapper, 'utf8').replaceAll("fs.existsSync('app/src/main/java/'+(false?'TASK-TRIAL':id)+'.kt')", `fs.existsSync(${JSON.stringify(`app/src/main/java/${id}.kt`)})`);
   if (runtimeDrift) {
     wrapperSource = wrapperSource.replace(`console.log(${JSON.stringify(runtimeOutput.trim())});`,
       `console.log(fs.existsSync(${JSON.stringify(`app/src/main/java/${id}.kt`)})?${JSON.stringify('ORCHESTRATOR_BUILD_RUNTIME=' + JSON.stringify({ ...runtime, javaVendor: 'Changed actual JVM' }))}:${JSON.stringify(runtimeOutput.trim())});`);

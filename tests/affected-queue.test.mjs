@@ -50,7 +50,7 @@ test('selected baseline, Review and integration preserve scoped tests and candid
   writeFileSync(join(f.root,'app/src/main/java/Baseline.kt'),'package example\nclass Baseline\n');
   writeFileSync(join(f.root,'app/src/test/java/LegacyTest.kt'),'package example\nclass LegacyTest\n');
   let gradle=readFileSync(join(f.root,'gradlew'),'utf8');
-  gradle=gradle.replaceAll("fs.existsSync('app/src/main/java/'+id+'.kt')",`fs.readFileSync(${JSON.stringify(product)},'utf8').includes('return 2')`);
+  gradle=gradle.replaceAll("fs.existsSync('app/src/main/java/'+(false?'TASK-TRIAL':id)+'.kt')",`fs.readFileSync(${JSON.stringify(product)},'utf8').includes('return 2')`);
   writeFileSync(join(f.root,'gradlew'),gradle);
   let agent=readFileSync(join(f.bin,'opencode'),'utf8');
   agent=agent.replace("'class RegressionTest {}\\n'",JSON.stringify(tests.replace(' }\n',' @Test fun approvedBehavior() { Feature().value() } }\n')));

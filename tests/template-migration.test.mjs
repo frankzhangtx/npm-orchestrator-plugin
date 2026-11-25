@@ -15,7 +15,7 @@ const expectedHashes = new Map([
   ],
   [
     ".opencode/agents/scheduled-planner.md",
-    "5b52ab80af83d9ca1797225ca075465c06951163d65ff680a00e5d186e1a3649",
+    "ead472340228ac3b5bbe6155648752c610397ba3360c8ee8dba6f891b0d78c5d",
   ],
   [
     ".opencode/agents/scheduled-reviewer.md",
@@ -31,7 +31,7 @@ const expectedHashes = new Map([
   ],
   [
     ".opencode/commands/change.md",
-    "fde4280087b35d9aaa381b460d2dc135e5c989fabe7226ff771cc92304984e28",
+    "58b9cdf7e75b97fa276836a0f2ac718a7cc6a47a59c89adf77ad3f15ef3c1efe",
   ],
   [
     ".opencode/commands/resume-review.md",
@@ -47,7 +47,7 @@ const expectedHashes = new Map([
   ],
   [
     ".opencode/skills/scheduled-quality-orchestrator/SKILL.md",
-    "ddc036fea2ed259f2beb4c8e33eb73dd0ed29b5b82b5a051814a2a5edb56a4a7",
+    "6969ccb5ff9d9c2d575579bd6bc2ddc2f288e7d0d892cd5c644ebb0541e94982",
   ],
   [
     ".opencode/skills/scheduled-quality-reviewer/SKILL.md",

@@ -154,7 +154,7 @@ test('explicit affected Debug V7 fallback does not rewrite older stored drafts',
 
 test('Planner reads generated capabilities/template and presents scoped policies before approval', () => {
   const planner = readFileSync(new URL('../templates/.opencode/agents/scheduled-planner.md', import.meta.url), 'utf8');
-  assert.match(planner, /TASK-TEMPLATE\.json\.example/); assert.match(planner, /generated V9 template/);
+  assert.match(planner, /TASK-TEMPLATE\.json\.example/); assert.match(planner, /schemaVersion: 10/);
   assert.match(planner, /version 3, mode `bounded`/); assert.match(planner, /action `preview`/); assert.match(planner, /baseline: "snapshot"/); assert.match(planner, /verificationFallbackReason/);
   assert.doesNotMatch(planner, /Use schema V4 with verification version 2 unless/);
 });
