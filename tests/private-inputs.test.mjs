@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {chmodSync,mkdtempSync,mkdirSync,readFileSync,rmSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs';
+import {chmodSync,mkdtempSync,mkdirSync,readFileSync,rmSync,symlinkSync,truncateSync,unlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -269,6 +269,32 @@ test('a configured plugin artifact is reread before an approved profile can be r
     delete plugin.artifactPath;
     assert(binding().unknownInputs.includes('plugin-artifact-path-unavailable:com.android.library'));
   }finally{rmSync(base,{recursive:true,force:true});}
+});
+
+test('modern plugin artifacts above the ordinary limit are bound and oversized artifacts fail closed',()=>{
+  const base=mkdtempSync(join(tmpdir(),'large-plugin-artifact-'));
+  const root=join(base,'project'),artifact=join(base,'kotlin-gradle-plugin.jar');
+  try {
+    mkdirSync(root);
+    assert.equal(spawnSync('git',['init','-q',root]).status,0);
+    writeFileSync(join(root,'settings.gradle'),"rootProject.name='large-plugin'\n");
+    const bytes=Buffer.alloc(17 * 1024 * 1024, 0x41);
+    writeFileSync(artifact,bytes);
+    const plugin={project:':',id:'org.jetbrains.kotlin.android',implementation:'test.Plugin',version:'2.1.0',
+      artifactSha256:createHash('sha256').update(bytes).digest('hex'),artifactPath:artifact};
+    const runtime={version:1,gradleVersion:'8.11.1',javaVersion:'21',javaHome:'/tmp/java',javaVendor:'test',
+      plugins:[plugin],tests:[]};
+    const binding=()=>projectInputBinding({gitRoot:root,buildRoot:root,environment:{},
+      fingerprintKey:'k'.repeat(64),runtime});
+    const first=binding();
+    assert.equal(first.complete,true,JSON.stringify(first.unknownInputs));
+    assert(first.files.includes('plugin-artifact:::org.jetbrains.kotlin.android'));
+    bytes[0]=0x42;
+    writeFileSync(artifact,bytes);
+    assert(binding().unknownInputs.includes('plugin-artifact-changed:org.jetbrains.kotlin.android'));
+    truncateSync(artifact,65 * 1024 * 1024);
+    assert(binding().unknownInputs.includes('plugin-artifact-oversized:org.jetbrains.kotlin.android'));
+  } finally { rmSync(base,{recursive:true,force:true}); }
 });
 
 test('literal Gradle environment reads bind excluded private keys while dynamic reads stay unknown',()=>{

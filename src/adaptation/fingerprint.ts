@@ -51,6 +51,8 @@ export function getProjectFingerprintKey(root: string): string {
 
 const excludedEnvironment = /^(?:AUTOMATION_|OPENCODE_|ORCHESTRATOR_|CODEX_|PROCESS_LAUNCHED_BY_|PWD$|OLDPWD$|SHLVL$|_$|TERM$|COLORTERM$|TERM_SESSION_ID$|NODE_TEST_CONTEXT$)/;
 const buildInput = /(?:^|\/)(?:settings|build)\.gradle(?:\.kts)?$|\.gradle(?:\.kts)?$|(?:^|\/)gradle\.properties$|(?:^|\/)gradle\.lockfile$|(?:^|\/)gradlew(?:\.bat)?$|(?:^|\/)gradle\/|(?:^|\/)(?:buildSrc|build-logic|convention-plugins)\/|(?:^|\/)CMakeLists\.txt$|\.cmake$/;
+const maxOrdinaryInputBytes = 16 * 1024 * 1024;
+const maxPluginArtifactBytes = 64 * 1024 * 1024;
 
 function regularInput(root: string, file: string): boolean {
   const target = resolve(root, file);
@@ -97,13 +99,14 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
     ? [...new Set(invocationArgs)].sort() : invocationArgs;
   hmac.update(JSON.stringify({ version: 4, adapter: adapterImplementationDigest(), entries: options.entries ?? [],
     args: key ? boundedArgs : [], runtime: key ? options.runtime ?? null : null }));
-  const add = (label: string, full: string, secret = false, required = false) => {
+  const add = (label: string, full: string, secret = false, required = false,
+    maxBytes = maxOrdinaryInputBytes) => {
     files.add(label);
     hmac.update("\0" + label + "\0");
     try {
       const stats = lstatSync(full);
       if (stats.isSymbolicLink() || !stats.isFile()) { unknown.add(`non-regular:${label}`); hmac.update("unknown"); return; }
-      if (stats.size > 16 * 1024 * 1024) { unknown.add(`oversized:${label}`); hmac.update("oversized"); return; }
+      if (stats.size > maxBytes) { unknown.add(`oversized:${label}`); hmac.update("oversized"); return; }
       if (!secret || key) hmac.update(readFileSync(full));
       else { hmac.update("unbound"); unknown.add("private-input-binding-unavailable"); }
       hmac.update(String(stats.mode & 0o777));
@@ -343,12 +346,16 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
       }
       try {
         const stats = lstatSync(plugin.artifactPath);
-        if (!stats.isFile() || stats.isSymbolicLink() || stats.size > 16 * 1024 * 1024 ||
+        if (stats.size > maxPluginArtifactBytes) {
+          unknown.add(`plugin-artifact-oversized:${plugin.id}`);
+          continue;
+        }
+        if (!stats.isFile() || stats.isSymbolicLink() ||
             createHash("sha256").update(readFileSync(plugin.artifactPath)).digest("hex") !== plugin.artifactSha256) {
           unknown.add(`plugin-artifact-changed:${plugin.id}`);
           continue;
         }
-        add(label, plugin.artifactPath, true);
+        add(label, plugin.artifactPath, true, false, maxPluginArtifactBytes);
       } catch { unknown.add(`plugin-artifact-unavailable:${plugin.id}`); }
     }
     const addUserInit = (label: string, full: string, required = false): void => {
