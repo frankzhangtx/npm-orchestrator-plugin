@@ -14,7 +14,7 @@ import { git, invariant } from "./storage.js";
 import { ApprovalLedger } from "./approvals.js";
 import { TaskQueue, publicRun, type DraftInput, type JobKind } from "./queue.js";
 import { serviceStatus, startService, stopService, wakeService } from "./service.js";
-import { compactTaskDetails, queueResponse, readTaskEvidence } from "./presentation.js";
+import { compactTaskDetails, preparedQueueResponse, queueResponse, readTaskEvidence } from "./presentation.js";
 
 export const QUEUE_TOOL_NAMES = ["android_orchestrator_snapshot", "android_orchestrator_intake", "android_orchestrator_queue"] as const;
 
@@ -111,12 +111,12 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
           const protocol = createRequire(import.meta.url)("../../templates/automation/verification/adaptation-contract.cjs") as
             {verificationPlanDigest: (contract: Record<string, unknown>) => string};
           adaptation.verificationPlanSha256 = protocol.verificationPlanDigest(contract);
-          return queueResponse({contract, verificationSelection: {status: selected.status,
+          return preparedQueueResponse(contract, {status: selected.status,
             decisions: selected.decisions, gaps: selected.gaps,
             selectedTargets: selected.proposal.selectedTargets,
             auxiliaryTasks: selected.proposal.auxiliaryTasks,
             commandsSha256: selected.proposal.commandsSha256},
-            ...queue.preview({contract, planningHead: input.planningHead})});
+            queue.preview({contract, planningHead: input.planningHead}));
         }
         if (args.action === "preview") return queueResponse(queue.preview(JSON.parse(args.draftJson ?? "{}") as DraftInput));
         const delegated = delegation(queue, context);

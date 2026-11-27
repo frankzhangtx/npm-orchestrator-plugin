@@ -18,6 +18,26 @@ export function queueResponse(value: unknown): string {
   return json;
 }
 
+/** Keep the sealed contract intact while omitting duplicate, diagnostic-only lists from prepare. */
+export function preparedQueueResponse(contract: unknown, selection: Record<string, unknown>,
+  review: { planningHead: string; configSha256: string; verificationPreview: unknown }): string {
+  const fullPreview = review.verificationPreview as Record<string, unknown>;
+  const visibleKeys = ["version", "mode", "baseline", "scopePolicy", "targetTests", "cleanTasks",
+    "affectedModules", "selectedVariants", "tasks", "testSelection", "testCompatibility", "materialDifferences"];
+  const visiblePreview = Object.fromEntries(visibleKeys.filter(key => Object.hasOwn(fullPreview, key))
+    .map(key => [key, fullPreview[key]]));
+  const decisions = selection.decisions;
+  const compactSelection = Object.fromEntries(["status", "gaps", "selectedTargets", "auxiliaryTasks", "commandsSha256"]
+    .filter(key => Object.hasOwn(selection, key)).map(key => [key, selection[key]]));
+  compactSelection.decisionCount = Array.isArray(decisions) ? decisions.length : 0;
+  compactSelection.decisionsSha256 = sha256(JSON.stringify(decisions ?? null));
+  return queueResponse({ contract, verificationSelection: compactSelection,
+    planningHead: review.planningHead, configSha256: review.configSha256,
+    verificationPreview: visiblePreview,
+    verificationPreviewSha256: sha256(JSON.stringify(fullPreview)),
+    verificationPreviewBytes: Buffer.byteLength(JSON.stringify(fullPreview)) });
+}
+
 function resources(details: Details): Record<string, Resource> {
   return Object.fromEntries([
     ["contract", { value: details.contract, content: JSON.stringify(details.contract), format: "json" }],

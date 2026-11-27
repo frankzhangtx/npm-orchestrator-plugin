@@ -2,11 +2,41 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { createHash } from "node:crypto";
 import { ApprovalLedger } from "../dist/queue/approvals.js";
+import { preparedQueueResponse } from "../dist/queue/presentation.js";
 import { createQueueTools } from "../dist/queue/tools.js";
 import { fixture, enqueue, run, command } from "./queue-fixture.mjs";
 
 const maxBytes = 16 * 1024;
+test("V10 preparation keeps the complete contract and critical preview within the tool limit", () => {
+  const contract = { schemaVersion: 10, title: "Preserve repository ordering",
+    criteriaEvidence: Array.from({ length: 3 }, (_, index) => ({ id: `CASE-${index}`,
+      description: "Preserve the observable insertion order in the modern multimodule sample".repeat(12) })) };
+  const fullPreview = { scopePolicy: { baseline: "execute", buildMode: "incremental" },
+    targetTests: [{ gradleTask: ":core-data:testDebugUnitTest", filter: "android.template.data.DefaultMyModelRepositoryTest" }],
+    testCompatibility: { testsExecuted: false, futureTestsDiscovered: false, unresolved: [] },
+    materialDifferences: { stages: [{ stage: "focused", status: "analysisUnavailable", differences: [] }] },
+    entryDecisions: Array.from({ length: 120 }, (_, index) => ({ module: `:module-${index}`, detail: "entry explanation".repeat(20) })) };
+  const selection = { status: "readyForReview", gaps: [], selectedTargets: fullPreview.targetTests,
+    auxiliaryTasks: [], commandsSha256: "a".repeat(64), decisions: fullPreview.entryDecisions };
+  const raw = preparedQueueResponse(contract, selection,
+    { planningHead: "b".repeat(40), configSha256: "c".repeat(64), verificationPreview: fullPreview });
+  assert(Buffer.byteLength(raw) <= maxBytes);
+  const result = JSON.parse(raw);
+  assert.deepEqual(result.contract, contract);
+  assert.deepEqual(result.verificationPreview.materialDifferences, fullPreview.materialDifferences);
+  assert.deepEqual(result.verificationPreview.testCompatibility, fullPreview.testCompatibility);
+  assert.equal(result.verificationPreviewSha256,
+    createHash("sha256").update(JSON.stringify(fullPreview)).digest("hex"));
+  assert.equal(result.verificationSelection.decisionCount, 120);
+  assert.equal(result.verificationPreview.entryDecisions, undefined);
+  assert.equal(result.question, undefined);
+  assert.throws(() => preparedQueueResponse(contract, selection,
+    { planningHead: "b".repeat(40), configSha256: "c".repeat(64),
+      verificationPreview: { ...fullPreview, materialDifferences: { stages: ["huge".repeat(5000)] } } }),
+    /16 KiB tool limit/);
+});
 const names = ["baseline-inventory", "test-preflight", "test-manifest", "green-inventory", "inventory-status"];
 function setupEvidence(f, id) {
   const directory = join(f.queue.storage.runtime, "evidence", id);
