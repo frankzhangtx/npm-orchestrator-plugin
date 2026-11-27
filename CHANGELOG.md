@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased local adaptation candidate - 2026-11-03
+## 1.6.1 — local adaptation candidate (unpublished)
+
+- Bind Gradle plugin artifacts up to 64 MiB while retaining the 16 MiB ordinary
+  input limit. Reject oversized or changed plugin artifacts before profile reuse.
 
 - Add static/configuration/graph project capability profiles, verified runtime
   and adapter observations, private input bindings, and exact graph diagnostics.
