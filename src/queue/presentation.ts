@@ -22,10 +22,7 @@ export function queueResponse(value: unknown): string {
 export function preparedQueueResponse(contract: unknown, selection: Record<string, unknown>,
   review: { planningHead: string; configSha256: string; verificationPreview: unknown }): string {
   const fullPreview = review.verificationPreview as Record<string, unknown>;
-  const visibleKeys = ["version", "mode", "baseline", "scopePolicy", "targetTests", "cleanTasks",
-    "affectedModules", "selectedVariants", "tasks", "testSelection", "testCompatibility", "materialDifferences"];
-  const visiblePreview = Object.fromEntries(visibleKeys.filter(key => Object.hasOwn(fullPreview, key))
-    .map(key => [key, fullPreview[key]]));
+  const visiblePreview = compactVerificationPreview(fullPreview);
   const decisions = selection.decisions;
   const compactSelection = Object.fromEntries(["status", "gaps", "selectedTargets", "auxiliaryTasks", "commandsSha256"]
     .filter(key => Object.hasOwn(selection, key)).map(key => [key, selection[key]]));
@@ -36,6 +33,24 @@ export function preparedQueueResponse(contract: unknown, selection: Record<strin
     verificationPreview: visiblePreview,
     verificationPreviewSha256: sha256(JSON.stringify(fullPreview)),
     verificationPreviewBytes: Buffer.byteLength(JSON.stringify(fullPreview)) });
+}
+
+function compactVerificationPreview(fullPreview: Record<string, unknown>): Record<string, unknown> {
+  const visibleKeys = ["version", "mode", "baseline", "scopePolicy", "targetTests", "cleanTasks",
+    "affectedModules", "selectedVariants", "tasks", "testSelection", "testCompatibility", "materialDifferences"];
+  return Object.fromEntries(visibleKeys.filter(key => Object.hasOwn(fullPreview, key))
+    .map(key => [key, fullPreview[key]]));
+}
+
+/** The full preview remains sealed in the draft and available as a resource. */
+export function draftQueueResponse(details: Details, fullPreview: unknown, fields: Record<string, unknown>): string {
+  if (!fullPreview || typeof fullPreview !== "object" || Array.isArray(fullPreview))
+    return queueResponse({ ...details, ...fields });
+  const preview = fullPreview as Record<string, unknown>;
+  return queueResponse({ ...details, ...fields, verificationPreview: compactVerificationPreview(preview),
+    verificationPreviewSha256: sha256(JSON.stringify(preview)),
+    verificationPreviewBytes: Buffer.byteLength(JSON.stringify(preview)),
+    verificationPreviewResource: "verification-preview" });
 }
 
 function resources(details: Details): Record<string, Resource> {

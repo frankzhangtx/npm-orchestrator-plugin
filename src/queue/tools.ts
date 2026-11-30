@@ -14,7 +14,7 @@ import { git, invariant } from "./storage.js";
 import { ApprovalLedger } from "./approvals.js";
 import { TaskQueue, publicRun, type DraftInput, type JobKind } from "./queue.js";
 import { serviceStatus, startService, stopService, wakeService } from "./service.js";
-import { compactTaskDetails, preparedQueueResponse, queueResponse, readTaskEvidence } from "./presentation.js";
+import { compactTaskDetails, draftQueueResponse, preparedQueueResponse, queueResponse, readTaskEvidence } from "./presentation.js";
 
 export const QUEUE_TOOL_NAMES = ["android_orchestrator_snapshot", "android_orchestrator_intake", "android_orchestrator_queue"] as const;
 
@@ -129,14 +129,15 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
           if (!delegated && !preauthorized) approvals.consume(context, "proposal", "proposal");
           queue.reviewDraft(draft);
           const approvalText = queue.approvalText(draft);
-          if (draft.revision?.preauthorized) return queueResponse({...compactTaskDetails(queue.details(draft.key)), approvalText,
-            approvalSource: "preauthorizedRevision", instruction: "Display the sealed supplemental revision and enqueue its exact digest. Authority comes from the unchanged parent policy; no question receipt is fabricated."});
-          if (delegated) return queueResponse({ ...compactTaskDetails(queue.details(draft.key)),
-            verificationPreview: draft.verificationPreview ?? queue.verificationPreview(draft.contract), approvalText, approvalSource: "delegatedApproval",
+          if (draft.revision?.preauthorized) return draftQueueResponse(compactTaskDetails(queue.details(draft.key)), draft.verificationPreview,
+            { approvalText, approvalSource: "preauthorizedRevision", instruction: "Display the sealed supplemental revision and enqueue its exact digest. Authority comes from the unchanged parent policy; no question receipt is fabricated." });
+          if (delegated) return draftQueueResponse(compactTaskDetails(queue.details(draft.key)), draft.verificationPreview ?? queue.verificationPreview(draft.contract),
+            { approvalText, approvalSource: "delegatedApproval",
             delegationId: delegated.id, instruction: "Display the sealed contract, then enqueue this exact key and digest with approvalText. The trusted grant is consumed atomically; no question receipt is generated." });
           const question = approvals.prepare(context.sessionID, "enqueue", `${draft.key}:${draft.digest}`, "合同确认",
             `确认将 ${draft.key}（摘要 ${draft.digest.slice(0, 12)}，目标 ${draft.targetBranch}）按已展示的合同及提交策略入队？`, approvalText);
-          return queueResponse({ ...compactTaskDetails(queue.details(draft.key)), verificationPreview: draft.verificationPreview ?? queue.verificationPreview(draft.contract), approvalText, question });
+          return draftQueueResponse(compactTaskDetails(queue.details(draft.key)), draft.verificationPreview ?? queue.verificationPreview(draft.contract),
+            { approvalText, question });
         }
         // An exact duplicate only returns the already authorized record; it
         // cannot recreate a cancelled task or widen its policy.

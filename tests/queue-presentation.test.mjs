@@ -4,11 +4,30 @@ import { join } from "node:path";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { ApprovalLedger } from "../dist/queue/approvals.js";
-import { preparedQueueResponse } from "../dist/queue/presentation.js";
+import { draftQueueResponse, preparedQueueResponse } from "../dist/queue/presentation.js";
 import { createQueueTools } from "../dist/queue/tools.js";
 import { fixture, enqueue, run, command } from "./queue-fixture.mjs";
 
 const maxBytes = 16 * 1024;
+test("sealed draft card bounds duplicate entry decisions and retains review fields", () => {
+  const fullPreview = { version: 3, mode: "bounded", baseline: true,
+    targetTests: [{ gradleTask: ":core-data:testDebugUnitTest", filter: "android.template.data.DefaultMyModelRepositoryTest" }],
+    materialDifferences: { stages: [{ status: "analysisUnavailable", differences: [] }] },
+    entryDecisions: Array.from({ length: 80 }, (_, index) => ({ path: `module-${index}`, detail: "entry reason".repeat(16) })) };
+  assert(Buffer.byteLength(JSON.stringify(fullPreview)) > 13_000);
+  const question = { questions: [{ header: "合同确认", options: [{ label: "批准" }] }] };
+  const raw = draftQueueResponse({ key: "TASK-REVIEW@1", digest: "a".repeat(64) }, fullPreview,
+    { approvalText: "Approve exact tests and human integration", question });
+  assert(Buffer.byteLength(raw) <= maxBytes);
+  const result = JSON.parse(raw);
+  assert.deepEqual(result.verificationPreview.targetTests, fullPreview.targetTests);
+  assert.deepEqual(result.verificationPreview.materialDifferences, fullPreview.materialDifferences);
+  assert.equal(result.verificationPreview.entryDecisions, undefined);
+  assert.equal(result.verificationPreviewSha256, createHash("sha256").update(JSON.stringify(fullPreview)).digest("hex"));
+  assert.equal(result.verificationPreviewBytes, Buffer.byteLength(JSON.stringify(fullPreview)));
+  assert.deepEqual(result.question, question);
+  assert.equal(result.approvalText, "Approve exact tests and human integration");
+});
 test("V10 preparation keeps the complete contract and critical preview within the tool limit", () => {
   const contract = { schemaVersion: 10, title: "Preserve repository ordering",
     criteriaEvidence: Array.from({ length: 3 }, (_, index) => ({ id: `CASE-${index}`,
