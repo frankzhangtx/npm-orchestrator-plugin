@@ -333,3 +333,47 @@ test('supported probe flags bind by meaning while changed or unknown arguments k
       binding(['--init-script','a.gradle','--offline']).sha256);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('module property helpers bind the guarded root file and each literal fallback key', () => {
+  const root = mkdtempSync(join(tmpdir(), 'module-property-helper-'));
+  try {
+    assert.equal(spawnSync('git', ['init', '-q', root]).status, 0);
+    const module = join(root, 'library');
+    mkdirSync(module);
+    const file = join(module, 'build.gradle.kts');
+    const script = `
+val properties = Properties().apply {
+    val source = rootProject.file("local.properties")
+    if (source.exists()) { source.inputStream().use(::load) }
+}
+fun resolve(p: String, e: String, d: String = ""): String {
+    return project.providers.gradleProperty(p).orNull ?: properties.getProperty(p) ?: System.getenv(e) ?: d
+}
+fun resolveInt(p: String, e: String, d: Int): Int {
+    return resolve(p, e, d.toString()).toIntOrNull() ?: d
+}
+val value = resolveInt(p = "example.count", e = "ORCHESTRATOR_OPTION", d = 1)
+`;
+    const binding = (environment = {}) => projectInputBinding({
+      gitRoot: root, buildRoot: root, environment, fingerprintKey: 'x'.repeat(64),
+      staticDetection: { modules: [{ directory: module }] },
+    });
+    writeFileSync(file, script);
+    const absent = binding();
+    assert.equal(absent.complete, true, JSON.stringify(absent.unknownInputs));
+    assert(absent.environmentKeys.includes('ORCHESTRATOR_OPTION'));
+    assert(!absent.files.includes('library/local.properties'));
+    const withEnv = binding({ORCHESTRATOR_OPTION: 'private-value'});
+    assert.notEqual(withEnv.sha256, absent.sha256);
+    assert(!JSON.stringify(withEnv).includes('private-value'));
+    writeFileSync(join(root, 'local.properties'), 'example.count=4');
+    assert.notEqual(binding().sha256, absent.sha256);
+    for (const extra of ['::resolveInt', 'resolve("x", dynamicKey)', 'System.getenv(otherKey)',
+      'resolveInt(p = "x", e = "PREFIX" + suffix, d = 1)']) {
+      writeFileSync(file, script + '\nval other = ' + extra);
+      assert(binding().unknownInputs.includes('dynamic-environment-read:library/build.gradle.kts'));
+    }
+    writeFileSync(file, script + '\nval other = file(dynamicPath).inputStream()');
+    assert(binding().unknownInputs.includes('configuration-file-read:library/build.gradle.kts'));
+  } finally { rmSync(root, {recursive: true, force: true}); }
+});

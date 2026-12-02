@@ -7,6 +7,7 @@ import type { ProjectCapabilities } from "../installer/project-capabilities.js";
 import type { AndroidProjectDetection } from "../installer/android-project.js";
 import type { ProjectInputBinding, ProjectProfile } from "./types.js";
 import type { BuildRuntime } from "./types.js";
+import { bindKotlinPropertyInputs } from "./kotlin-property-inputs.js";
 import { adapterImplementationDigest } from "./probe.js";
 
 function git(root: string, args: string[]): string {
@@ -179,8 +180,17 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
           const scriptBytes = readFileSync(join(root, file));
           const text = scriptBytes.toString("utf8");
           const scriptSha256 = createHash("sha256").update(scriptBytes).digest("hex");
+          const buildPrefix = buildRoots.filter(prefix => file.startsWith(prefix))
+            .sort((left, right) => right.length - left.length)[0];
+          const scanned = file.endsWith(".gradle.kts") && buildPrefix !== undefined
+            ? bindKotlinPropertyInputs(text, path => {
+                const name = buildPrefix + path;
+                if (!regularInput(root, name)) { unknown.add(`unsafe-build-input:${name}`); return; }
+                add(name, join(root, name), true);
+              }, name => { if (!environmentKeys.includes(name)) environmentKeys.push(name); })
+            : text;
           // Literal configuration files can be bound without including ordinary product sources.
-          for (const match of text.matchAll(/\b(?:file|File)\(\s*["']([^"'\r\n]+)["']\s*\)/g)) {
+          for (const match of scanned.matchAll(/\b(?:file|File)\(\s*["']([^"'\r\n]+)["']\s*\)/g)) {
             if (/[\${}]/.test(match[1]!)) { unknown.add(`dynamic-file-input:${file}`); continue; }
             const full = resolve(join(root, file, ".."), match[1]!);
             const name = relative(root, full).split(sep).join("/");
@@ -297,12 +307,12 @@ export function projectInputBinding(options: FingerprintOptions): ProjectInputBi
           const literalEnvironment = /\b(?:System\.getenv|providers\.environmentVariable)\s*\(\s*(["'])([A-Z_][A-Z0-9_]*)\1\s*\)/g;
           for (const match of text.matchAll(literalEnvironment))
             if (!environmentKeys.includes(match[2]!)) environmentKeys.push(match[2]!);
-          if (/\b(?:System\.getenv|providers\.environmentVariable)\s*\(/.test(text.replace(literalEnvironment, "")))
+          if (/\b(?:System\.getenv|providers\.environmentVariable)\s*\(/.test(scanned.replace(literalEnvironment, "")))
             unknown.add(`dynamic-environment-read:${file}`);
           if (/\bSystem\.getProperty\s*\(/.test(text)) unknown.add(`unbound-system-property:${file}`);
           // Only this direct, parameter-free Gradle file read can be discharged
           // by a declaration. Do not mask other reads or infer dynamic targets.
-          const remainingReads = text.replace(/(?<![\w$.])file\s*\(\s*(["'])([^"'\\\r\n${}]+)\1\s*\)\s*\.\s*(?:readText|readBytes)\s*\(\s*\)/g,
+          const remainingReads = scanned.replace(/(?<![\w$.])file\s*\(\s*(["'])([^"'\\\r\n${}]+)\1\s*\)\s*\.\s*(?:readText|readBytes)\s*\(\s*\)/g,
             (expression: string, _quote: string, literal: string) => {
               const full = resolve(join(root, file, ".."), literal);
               const name = relative(root, full).split(sep).join("/");
