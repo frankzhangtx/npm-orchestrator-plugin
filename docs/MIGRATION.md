@@ -1,7 +1,7 @@
 # Migration guide
 
 This guide covers migration to
-`@frankzhang2026/opencode-android-orchestrator@1.6.1`. Pin the exact version and
+`@frankzhang2026/opencode-android-orchestrator@1.6.2`. Pin the exact version and
 prove the migration in a disposable clone before changing a long-lived
 repository.
 
@@ -124,7 +124,7 @@ protocol boundaries.
 
 | Current state | Correct command | Important distinction |
 | --- | --- | --- |
-| No orchestrator files or manifest | `npx @frankzhang2026/opencode-android-orchestrator@1.6.1 init .` | Normal new installation; all runtime-detected Android modules and registered debug verification tasks are discovered automatically. |
+| No orchestrator files or manifest | `npx @frankzhang2026/opencode-android-orchestrator@1.6.2 init .` | Normal new installation; all runtime-detected Android modules and registered debug verification tasks are discovered automatically. |
 | Published `0.1.0` scaffold only | Remove any project-local `@0.1.0` plugin reference after review, then run `init`. | `0.1.0` did not create a usable managed installation and cannot be upgraded. |
 | `0.2.0` through `0.10.0` manifest-managed installation with intact managed/backup content | Run the `1.5.0` `upgrade`; add `--refresh-gradle-discovery` when generated module/task lists are incomplete. | Refresh replaces all derived module metadata, source paths, protected build files, and task allowlists from one Gradle runtime snapshot. Module scope, operator policies, user-owned AGENTS content, and an existing commit-prefix sidecar remain preserved. |
 | Healthy `1.0.0` through `1.4.0` installation | Stop the queue service, finish or abort retained workspaces, then run the fixed `1.5.0` `upgrade`. | Pending inbox contracts remain durable. Version 1.1.0 adds V4 test inventories, opt-in V5-V8 recovery/continuity and Android build capabilities; older approved contracts retain their authority. |
@@ -173,7 +173,7 @@ installation of `0.1.0` alone does not require project-file cleanup.
 Initialize with the fixed version:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.6.1 init .
+npx @frankzhang2026/opencode-android-orchestrator@1.6.2 init .
 ```
 
 New installations default to all-module scope, so multiple application modules
@@ -221,7 +221,7 @@ Use the lifecycle command selected by the active manifest:
 
 ```sh
 npx --yes --registry=https://registry.npmjs.org/ \
-  @frankzhang2026/opencode-android-orchestrator@1.6.1 upgrade . --json
+  @frankzhang2026/opencode-android-orchestrator@1.6.2 upgrade . --json
 ```
 
 The command-level Registry option is useful when a company-wide npm Registry
@@ -251,7 +251,7 @@ computed includes dynamically or a company convention plugin applied
 
 ```sh
 npx --yes --registry=https://registry.npmjs.org/ \
-  @frankzhang2026/opencode-android-orchestrator@1.6.1 upgrade . \
+  @frankzhang2026/opencode-android-orchestrator@1.6.2 upgrade . \
   --refresh-gradle-discovery --json
 ```
 
@@ -335,7 +335,7 @@ use the queue rather than the old direct Shell commands. See [Queue operation](Q
 Run all checks from the detected Git root:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.6.1 doctor .
+npx @frankzhang2026/opencode-android-orchestrator@1.6.2 doctor .
 opencode debug config
 opencode debug skill
 opencode debug agent scheduled-planner

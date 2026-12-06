@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.2 — local doctor remediation (unpublished)
+
+- Inspect the selected Gradle build when a convention plugin applies Android.
+  Static discovery reports unconfirmed modules until configuration supplies evidence.
+- Inspect the main build JVM once for a configuration profile. Static profiles
+  skip the runtime probe. Gradle analysis shares the requested process budget.
+- Bind the supported Gradle flags to configuration and graph invocations and
+  look up graph evidence at the selected build root.
+- Use the installed Android build root for Planner preparation, contract preview
+  and worker profile rechecks in nested projects.
+
 ## 1.6.1 — local adaptation candidate (unpublished)
 
 - Bind Gradle plugin artifacts up to 64 MiB while retaining the 16 MiB ordinary
@@ -17,8 +28,9 @@
   preserving backups and historical tasks in a cctest copy.
 - Validate older and newer Android/JVM toolchains, included builds,
   multi-module variants, Robolectric, and strict exact-unit-test behavior in
-  isolated local fixtures. Native business-task trials and independent source
-  review remain pending.
+  isolated local fixtures. Native trials for cctest and the modern sample passed
+  in F51, the legacy sample passed in F62, and F57 recorded independent source
+  review. The WordPress run in F23 used 1.6.0.
 
 ## 1.5.0 - 2026-10-23 (local, unpublished)
 
