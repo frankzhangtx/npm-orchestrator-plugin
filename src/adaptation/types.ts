@@ -120,6 +120,6 @@ export interface ProjectProfileOptions {
   timeoutMs?: number;
   cancelFile?: string;
   runProcess?: ProfileProcessRunner;
-  runGraphAnalysis?: (root: string, entries: string[], timeoutMs: number) => ProfileGraphAnalysis;
+  runGraphAnalysis?: (root: string, entries: string[], timeoutMs: number, args: readonly string[]) => ProfileGraphAnalysis;
   fingerprintKey?: string;
 }

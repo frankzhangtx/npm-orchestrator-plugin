@@ -28,7 +28,7 @@ export interface ProjectPolicyPreview {
 function context(directory: string): { root: string; identity: string; policyPath: string; runtime: string } {
   const detection = detectAndroidProject(directory);
   invariant(detection.gitRoot && detection.projectRoot && (detection.isAndroidProject ||
-    readStoredProjectProfile(directory)?.profile.capabilities?.modules.length),
+    readStoredProjectProfile(directory)?.profile.capabilities?.modules.some(module => module.type !== "jvm-library")),
     "Project verification policy requires a Git-contained Android build root");
   const root = realpathSync(detection.gitRoot);
   const identity = projectIdentity(root, detection.projectRoot);

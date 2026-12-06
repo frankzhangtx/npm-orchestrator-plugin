@@ -173,6 +173,16 @@ test('configuration profile captures actual markers without running tests or tru
         return {status:0,stdout:[runtime,model,features,'ORCHESTRATOR_PROBE_DEPENDENCY_RESOLUTIONS=2'].join('\n'),
           stderr:'',error:null};}});
     assert.equal(result.evidenceLevel,'configuration');
+    const directScript = readFileSync(join(root, 'app/build.gradle'), 'utf8');
+    write('app/build.gradle', "plugins { id 'fixture.android-convention' }");
+    const staticOnly = inspectProjectProfile({targetDirectory:root,level:'static'});
+    assert.equal(staticOnly.staticDetection.isAndroidProject,false);
+    assert(staticOnly.diagnostics.some(d => d.code === 'ANDROID_MODULE_UNCONFIRMED'));
+    const configured = inspectProjectProfile({targetDirectory:root,level:'configuration',fingerprintKey:'k'.repeat(64),
+      runProcess:()=>({status:0,stdout:[runtime,model,features].join('\n'),stderr:'',error:null})});
+    assert.equal(configured.status,'available');
+    assert.equal(configured.capabilities.modules[0].gradlePath,':app');
+    write('app/build.gradle', directScript);
     const regenerated=structuredClone(result);regenerated.generatedAt='2026-11-01T10:00:00.000Z';
     assert.equal(profileFactsSha256(regenerated),profileFactsSha256(result));
     assert.equal(result.runtime.gradleVersion,'8.13');
@@ -450,8 +460,8 @@ test('configuration profile captures actual markers without running tests or tru
       runGraphAnalysis:()=>{graphCalls++;throw new Error('should not analyze unknown entry');}});
     assert.equal(graphCalls,0);
     assert(unknownEntry.diagnostics.some(item=>item.code==='GRAPH_ENTRY_UNCONFIRMED'));
-    const graphed=inspectProjectProfile({...graphOptions,entries:[':app:testDebugUnitTest'],
-      runGraphAnalysis:(buildRoot,entries,timeoutMs)=>{graphCalls++;assert.equal(buildRoot,root);
+    const graphed=inspectProjectProfile({...graphOptions,gradleArguments:['--offline','--no-daemon'],entries:[':app:testDebugUnitTest'],
+      runGraphAnalysis:(buildRoot,entries,timeoutMs,args)=>{graphCalls++;assert.deepEqual(args,['--offline','--no-daemon']);assert.equal(buildRoot,root);
         assert.deepEqual(entries,[':app:testDebugUnitTest']);assert.equal(timeoutMs,120000);
         return {result:{ok:true,error:null,outputSha256:'f'.repeat(64)},entries,
           nodes:[{task:':app:testDebugUnitTest',test:true}],unknown:[]};}});

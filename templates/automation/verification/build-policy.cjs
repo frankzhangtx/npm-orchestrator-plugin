@@ -188,13 +188,13 @@ function joinBuildGraphs(records, selectedRoot) {
 function analyze(root, entries, options = {}) {
   root = fs.realpathSync(root);
   const args = options.args ?? [];
-  assert(Array.isArray(args) && args.every(arg => typeof arg === 'string' && /^(-P[A-Za-z0-9_.-]+=[^\r\n\0]*|--offline)$/.test(arg)), 'Unsupported analysis arguments');
+  assert(Array.isArray(args) && args.every(arg => typeof arg === 'string' && /^(-P[A-Za-z0-9_.-]+=[^\r\n\0]*|--offline|--no-daemon)$/.test(arg)), 'Unsupported analysis arguments');
   const fingerprint = inputFingerprint(root,entries,args);
   const timeout = options.timeoutMs ?? 120000;
   assert(Number.isInteger(timeout) && timeout >= 1000 && timeout <= 300000, 'Analysis timeout outside budget');
   const started = Date.now();
   const supervised = cp.spawnSync(process.execPath, [path.join(__dirname,'build-analysis-process.cjs'), JSON.stringify({
-    executable:path.join(root,'gradlew'),args:[...entries,...args,'--dry-run','--no-configuration-cache','--no-daemon','--console=plain','--init-script',path.join(__dirname,'build-graph.init.gradle')],cwd:root,timeoutMs:timeout,
+    executable:path.join(root,'gradlew'),args:[...entries,...args,'--dry-run','--no-configuration-cache',...(args.includes('--no-daemon') ? [] : ['--no-daemon']),'--console=plain','--init-script',path.join(__dirname,'build-graph.init.gradle')],cwd:root,timeoutMs:timeout,
     parentPid:process.pid,cancelFile:options.cancelFile??null})],
     {cwd:root,env:options.environment??process.env,encoding:'utf8',timeout:timeout+15000,maxBuffer:20*1024*1024});
   const result = supervised.status === 0 ? JSON.parse(supervised.stdout) : {status:null,signal:supervised.signal,error:{message:supervised.error?.message ?? 'Analysis supervisor failed'},stdout:'',stderr:supervised.stderr};

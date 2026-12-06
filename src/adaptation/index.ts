@@ -82,9 +82,13 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
   const environment = { ...process.env, ...options.environment };
   const diagnostics: ProfileDiagnostic[] = [];
   const buildCandidates = root && !buildRoot ? discoverGradleRoots(root) : [];
-  if (!root || !buildRoot && buildCandidates.length === 0 || buildRoot && requestedLevel === "static" && !detection.isAndroidProject)
+  if (!root || !buildRoot && buildCandidates.length === 0)
     diagnostics.push(diagnostic("ANDROID_PROJECT_UNAVAILABLE", "unsupported",
     "The target does not contain a confirmed Android build.", "Select a Git-contained Android Gradle build root."));
+  if (root && buildRoot && requestedLevel === "static" && !detection.isAndroidProject)
+    diagnostics.push(diagnostic("ANDROID_MODULE_UNCONFIRMED", "unknown",
+      "Gradle settings were found, but static declarations do not confirm an Android module.",
+      "Request configuration probing to check plugins applied indirectly."));
   if (root && !buildRoot) {
     if (buildCandidates.length > 1) diagnostics.push(diagnostic("BUILD_ROOT_AMBIGUOUS", "unknown",
       `Multiple Gradle settings roots were found: ${buildCandidates.map(path => path.slice(root.length + 1) || ".").join(", ").slice(0, 2000)}.`,
@@ -121,7 +125,7 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
       const userCache = resolve(buildRoot, environment.GRADLE_USER_HOME || join(homedir(), ".gradle"), "caches");
       const projectBefore = scan(projectCache), userBefore = scan(userCache);
       const result = (options.runProcess ?? runProfileProcess)(detection.gradleWrapper.script,
-        ["help", "--no-configuration-cache", "--no-daemon", "--init-script", script, "--console=plain", "--quiet", ...(options.gradleArguments ?? [])],
+        ["help", "--no-configuration-cache", ...(options.gradleArguments?.includes("--no-daemon") ? [] : ["--no-daemon"]), "--init-script", script, "--console=plain", "--quiet", ...(options.gradleArguments ?? [])],
         { cwd: buildRoot, timeoutMs: Math.max(1, Math.min(180_000, remainingBudgetMs())), environment,
           ...(options.cancelFile === undefined ? {} : { cancelFile: options.cancelFile }) });
       const projectAfter = scan(projectCache), userAfter = scan(userCache);
@@ -226,9 +230,9 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
               "No reusable stored graph matches this build and entry set.";
         try {
           const timeoutMs = Math.min(120_000, remainingBudgetMs());
-          const report = (options.runGraphAnalysis ?? ((root, selected, budget) => analyzeBuildGraph(root, selected, {
-            timeoutMs: budget, args: options.gradleArguments ?? [], environment, ...(options.cancelFile === undefined ? {} : { cancelFile: options.cancelFile }) })))
-            (buildRoot, entries, timeoutMs);
+          const report = (options.runGraphAnalysis ?? ((root, selected, budget, args) => analyzeBuildGraph(root, selected, {
+            timeoutMs: budget, args, environment, ...(options.cancelFile === undefined ? {} : { cancelFile: options.cancelFile }) })))
+            (buildRoot, entries, timeoutMs, options.gradleArguments ?? []);
           if (JSON.stringify(report.entries) !== JSON.stringify(entries) || !/^[a-f0-9]{64}$/.test(report.result.outputSha256) ||
               !Array.isArray(report.nodes) || !Array.isArray(report.unknown)) throw new Error("Invalid graph result");
           graph = { status: report.result.ok && report.unknown.length === 0 ? "available" : "unknown",
@@ -286,7 +290,7 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
     diagnostics.some(item => item.status === "unsupported") ? "unsupported" :
     diagnostics.length ? "unknown" : "available";
   const observations: ProfileObservation[] = [
-    { id: "project", status: detection.isAndroidProject ? "available" : "unsupported", evidenceLevel: "static",
+    { id: "project", status: detection.isAndroidProject ? "available" : buildRoot ? "unknown" : "unsupported", evidenceLevel: "static",
       source: "staticDetection", reason: detection.isAndroidProject ? "Android settings and module declarations were found." : "No confirmed Android module was found." },
     { id: "wrapper", status: detection.gradleWrapper?.complete ? "available" : "environmentBlocked", evidenceLevel: "static",
       source: "staticDetection", reason: detection.gradleWrapper?.complete ? "Gradle wrapper files are present." : "Gradle wrapper is incomplete." },

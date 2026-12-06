@@ -275,7 +275,7 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
         if (config.androidProject?.capabilities) detection = detectionWithCapabilities(detection, config.androidProject.capabilities);
       } catch { /* Installed integrity checks below report invalid/missing configuration. */ }
     }
-    if (projectProfile?.capabilities)
+    if (projectProfile?.capabilities?.modules.some(module => module.type !== "jvm-library"))
       detection = detectionWithCapabilities(detection, projectProfile.capabilities);
     checks.push(...androidProjectChecks(detection));
     resolvedTarget = detection.gitRoot ?? resolvedTarget;
