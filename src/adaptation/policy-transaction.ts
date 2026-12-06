@@ -4,6 +4,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { dirname, join, resolve } from "node:path";
 import { detectAndroidProject } from "../installer/android-project.js";
 import { atomicJson, fileLock, git, invariant, readJson, safePath } from "../queue/storage.js";
+import { readStoredProjectProfile } from "./profile-store.js";
 import { projectIdentity } from "./fingerprint.js";
 import { validateProjectVerificationPolicy, type ProjectVerificationPolicy } from "./policy.js";
 
@@ -26,7 +27,8 @@ export interface ProjectPolicyPreview {
 
 function context(directory: string): { root: string; identity: string; policyPath: string; runtime: string } {
   const detection = detectAndroidProject(directory);
-  invariant(detection.gitRoot && detection.projectRoot && detection.isAndroidProject,
+  invariant(detection.gitRoot && detection.projectRoot && (detection.isAndroidProject ||
+    readStoredProjectProfile(directory)?.profile.capabilities?.modules.length),
     "Project verification policy requires a Git-contained Android build root");
   const root = realpathSync(detection.gitRoot);
   const identity = projectIdentity(root, detection.projectRoot);

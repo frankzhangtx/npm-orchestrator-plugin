@@ -34,7 +34,7 @@ export interface ProjectProfileRefreshPreview {
 
 function context(directory: string): ProfileContext {
   const detected = detectAndroidProject(directory);
-  invariant(detected.gitRoot && detected.projectRoot && detected.isAndroidProject,
+  invariant(detected.gitRoot && detected.projectRoot,
     "Profile refresh requires a Git-contained Android build root");
   const root = realpathSync(detected.gitRoot);
   const buildRoot = realpathSync(detected.projectRoot);

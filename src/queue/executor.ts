@@ -84,7 +84,7 @@ export class QueueExecutor {
   private assertAdaptationFresh(): void {
     const item = this.item();
     if (Number(item.contract.schemaVersion) < 10) return;
-    const stored = readStoredProjectProfile(item.sourceRoot);
+    const stored = readStoredProjectProfile(gradleBuildRoot(this.queue.config(), item.sourceRoot));
     invariant(stored, "Approved project profile is missing; refresh the proposal");
     const approved = item.contract.adaptation as { profileSha256: string; inputFingerprint: string };
     invariant(profileFactsSha256(stored.profile) === approved.profileSha256 &&
@@ -592,7 +592,7 @@ export class QueueExecutor {
       const item = this.item();
       if (this.run.kind !== "abort") {
         this.assertAdaptationFresh();
-        const stored = Number(item.contract.schemaVersion) >= 10 ? readStoredProjectProfile(item.sourceRoot) : null;
+        const stored = Number(item.contract.schemaVersion) >= 10 ? readStoredProjectProfile(gradleBuildRoot(this.queue.config(), item.sourceRoot)) : null;
         if (stored) process.env.AUTOMATION_APPROVED_PROFILE_ENV_JSON = JSON.stringify(Object.fromEntries(
           ["ANDROID_HOME", "ANDROID_SDK_ROOT", "GRADLE_OPTS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"].map(key =>
             [key, this.approvalEnvironment[key] ?? null])));

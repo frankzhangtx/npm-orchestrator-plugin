@@ -1,6 +1,7 @@
 // Executed by the selected wrapper inside its actual build JVM, after Gradle
 // has applied org.gradle.java.home and configured the project's plugins.
 gradle.projectsEvaluated {
+    if (gradle.parent != null) return
     def readOptional = { owner, name ->
         try { return owner."$name" }
         catch (groovy.lang.MissingPropertyException absent) {

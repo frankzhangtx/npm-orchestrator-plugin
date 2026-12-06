@@ -71,7 +71,8 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
           invariant(Number(input.contract?.schemaVersion) === 10 && !Object.hasOwn(input.contract, "adaptation") &&
             input.verificationRequest?.version === 1 && typeof input.planningHead === "string",
           "V10 preparation requires an unbound contract, exact verification request and fixed planning HEAD");
-          const stored = readStoredProjectProfile(queue.storage.root);
+          const buildRoot = gradleBuildRoot(queue.config(), queue.storage.root);
+          const stored = readStoredProjectProfile(buildRoot);
           let profile = stored?.profile;
           let reusable = profile?.status === "available" && profile.inputs.complete &&
             ["configuration", "graph"].includes(profile.evidenceLevel);
@@ -79,7 +80,7 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
             recheckProjectProfileInputs(profile!, process.env);
             assertProjectProfilePlanningHead(profile!, input.planningHead);
           } catch { reusable = false; }
-          if (!reusable) profile = refreshProjectProfile({targetDirectory: queue.storage.root,
+          if (!reusable) profile = refreshProjectProfile({targetDirectory: buildRoot,
             level: "configuration", environment: process.env}).profile;
           invariant(profile?.status === "available" && profile.inputs.complete,
             "Configuration profile is unavailable or incomplete");

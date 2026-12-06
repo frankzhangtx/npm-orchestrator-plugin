@@ -22,7 +22,7 @@ const parseBuildRuntime = (createRequire(import.meta.url)("../../templates/autom
   parseBuildRuntime(output: string): BuildRuntime;
 }).parseBuildRuntime;
 const analyzeBuildGraph = (createRequire(import.meta.url)("../../templates/automation/verification/build-policy.cjs") as {
-  analyze(root: string, entries: string[], options: { timeoutMs: number;
+  analyze(root: string, entries: string[], options: { timeoutMs: number; args: readonly string[];
     environment: Readonly<Record<string, string | undefined>>; cancelFile?: string }): ProfileGraphAnalysis;
 }).analyze;
 const sha = (value: string): string => createHash("sha256").update(value).digest("hex");
@@ -82,7 +82,7 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
   const environment = { ...process.env, ...options.environment };
   const diagnostics: ProfileDiagnostic[] = [];
   const buildCandidates = root && !buildRoot ? discoverGradleRoots(root) : [];
-  if (!root || !buildRoot && buildCandidates.length === 0 || buildRoot && !detection.isAndroidProject)
+  if (!root || !buildRoot && buildCandidates.length === 0 || buildRoot && requestedLevel === "static" && !detection.isAndroidProject)
     diagnostics.push(diagnostic("ANDROID_PROJECT_UNAVAILABLE", "unsupported",
     "The target does not contain a confirmed Android build.", "Select a Git-contained Android Gradle build root."));
   if (root && !buildRoot) {
@@ -109,7 +109,7 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
   let graphCacheReason = requestedLevel === "graph" ? "Configuration facts are not yet available." : "Graph analysis was not requested.";
   let graphCacheInputSha256: string | null = null;
   let probeSideEffects: NonNullable<ProjectProfile["execution"]["probeSideEffects"]> | undefined;
-  if (requestedLevel !== "static" && root && buildRoot && detection.isAndroidProject && detection.gradleWrapper?.complete) {
+  if (requestedLevel !== "static" && root && buildRoot && detection.gradleWrapper?.complete) {
     configurationAttempted = true;
     const canonicalBuildRoot = realpathSync(buildRoot);
     const temporary = mkdtempSync(join(tmpdir(), "orchestrator-project-profile-"));
@@ -209,7 +209,7 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
           ...(options.gradleArguments === undefined ? {} : { gradleArguments: options.gradleArguments }) });
         graphCacheInputSha256 = currentInputs.sha256;
         let cached: ProjectProfile | null = null;
-        try { cached = readStoredProjectProfile(root!)?.profile ?? null; }
+        try { cached = readStoredProjectProfile(buildRoot)?.profile ?? null; }
         catch { graphCacheReason = "Stored graph profile is unreadable or invalid; run a fresh analysis."; }
         if (options.cancelFile === undefined && currentInputs.complete && cached?.inputs.complete && cached.inputsSha256 === currentInputs.sha256 &&
             cached.graph?.status === "available" && JSON.stringify(cached.graph.entries) === JSON.stringify(entries) &&
@@ -227,7 +227,7 @@ export function inspectProjectProfile(options: ProjectProfileOptions): ProjectPr
         try {
           const timeoutMs = Math.min(120_000, remainingBudgetMs());
           const report = (options.runGraphAnalysis ?? ((root, selected, budget) => analyzeBuildGraph(root, selected, {
-            timeoutMs: budget, environment, ...(options.cancelFile === undefined ? {} : { cancelFile: options.cancelFile }) })))
+            timeoutMs: budget, args: options.gradleArguments ?? [], environment, ...(options.cancelFile === undefined ? {} : { cancelFile: options.cancelFile }) })))
             (buildRoot, entries, timeoutMs);
           if (JSON.stringify(report.entries) !== JSON.stringify(entries) || !/^[a-f0-9]{64}$/.test(report.result.outputSha256) ||
               !Array.isArray(report.nodes) || !Array.isArray(report.unknown)) throw new Error("Invalid graph result");

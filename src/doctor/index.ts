@@ -15,6 +15,7 @@ import {
 } from "../installer/android-project.js";
 import { installationDoctorChecks } from "./installation.js";
 import { androidSdkCandidate } from "../config/android-sdk.js";
+import { runProfileProcess } from "../adaptation/process.js";
 import { inspectProjectProfile } from "../adaptation/index.js";
 import type { ProjectProfile } from "../adaptation/types.js";
 
@@ -248,6 +249,21 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
       ? resolve(process.cwd())
       : resolve(options.targetDirectory);
 
+  const budgetMs = options.buildAnalysisTimeoutMs ?? (options.profileLevel === "graph" ? 300_000 : 180_000);
+  if (!Number.isInteger(budgetMs) || budgetMs < 1000 || budgetMs > 300_000)
+    throw new Error("Doctor analysis timeout must be from 1000 to 300000 ms");
+  const deadline = performance.now() + budgetMs;
+  const remaining = () => {
+    const milliseconds = Math.floor(deadline - performance.now());
+    if (milliseconds <= 0) throw new Error("Doctor Gradle analysis budget exhausted");
+    return milliseconds;
+  };
+  const projectProfile = options.profileLevel === undefined ? undefined : inspectProjectProfile({
+    targetDirectory: options.targetDirectory ?? resolvedTarget, level: options.profileLevel,
+    ...(options.buildEntries === undefined ? {} : { entries: options.buildEntries }),
+    ...(options.environment === undefined ? {} : { environment: options.environment }),
+    ...(options.buildAnalysisTimeoutMs === undefined ? {} : { timeoutMs: options.buildAnalysisTimeoutMs }),
+  });
   let sdkTarget = resolvedTarget;
   if (options.targetDirectory !== undefined) {
     let detection =
@@ -259,6 +275,8 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
         if (config.androidProject?.capabilities) detection = detectionWithCapabilities(detection, config.androidProject.capabilities);
       } catch { /* Installed integrity checks below report invalid/missing configuration. */ }
     }
+    if (projectProfile?.capabilities)
+      detection = detectionWithCapabilities(detection, projectProfile.capabilities);
     checks.push(...androidProjectChecks(detection));
     resolvedTarget = detection.gitRoot ?? resolvedTarget;
     sdkTarget = detection.projectRoot ?? resolvedTarget;
@@ -268,21 +286,17 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
       ...inspectRequiredCommands(options),
       inspectAndroidSdk(sdkTarget, options),
     );
-    if (options.targetDirectory !== undefined) {
+    if (options.targetDirectory !== undefined && options.profileLevel !== "static") {
       try {
         const shared = createRequire(import.meta.url)("../../templates/automation/verification/project.cjs") as {
           inspectBuildRuntime(root: string, runner?: CommandRunner): { gradleVersion: string; javaVersion: string; javaHome: string };
         };
-        const runtimeRunner = options.runCommand
-          ? ((executable: string, args: readonly string[]) => options.runCommand!(executable, args, options.environment))
-          : options.environment === undefined ? undefined
-          : ((executable: string, args: readonly string[]) => {
-              const result = spawnSync(executable, [...args], { cwd: sdkTarget, encoding: "utf8", shell: false,
-                timeout: 180_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, ...options.environment } });
-              return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "",
-                error: result.error?.message ?? null };
-            });
-        const runtime = shared.inspectBuildRuntime(sdkTarget, runtimeRunner);
+        const runtimeRunner: CommandRunner = (executable, args) => options.runCommand
+          ? options.runCommand(executable, args, options.environment)
+          : runProfileProcess(executable, args, { cwd: sdkTarget, timeoutMs: remaining(),
+              environment: { ...process.env, ...options.environment } });
+        const runtime = projectProfile ? projectProfile.runtime : shared.inspectBuildRuntime(sdkTarget, runtimeRunner);
+        if (!runtime) throw new Error("Configuration profile has no verified build JVM");
         checks.push({ id: "gradle-runtime", label: "Actual Gradle build JVM", status: "pass",
           summary: `Gradle ${runtime.gradleVersion} configures with Java ${runtime.javaVersion}.`, details: [runtime.javaHome] });
       } catch (error) {
@@ -299,7 +313,7 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
     try {
       const graph = createRequire(import.meta.url)("../../templates/automation/verification/build-policy.cjs");
       const cached = options.analyzeBuild
-        ? graph.saveAnalysis(sdkTarget, options.buildEntries, { timeoutMs: options.buildAnalysisTimeoutMs ?? 120000 })
+        ? graph.saveAnalysis(sdkTarget, options.buildEntries, { timeoutMs: Math.min(120_000, remaining()) })
         : graph.cachedAnalysis(sdkTarget, options.buildEntries);
       const report = cached.report;
       const valid = options.analyzeBuild ? report.result.ok : cached.status === "current";
@@ -311,12 +325,6 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
     }
   }
 
-  const projectProfile = options.profileLevel === undefined ? undefined : inspectProjectProfile({
-    targetDirectory: options.targetDirectory ?? resolvedTarget, level: options.profileLevel,
-    ...(options.buildEntries === undefined ? {} : { entries: options.buildEntries }),
-    ...(options.environment === undefined ? {} : { environment: options.environment }),
-    ...(options.buildAnalysisTimeoutMs === undefined ? {} : { timeoutMs: options.buildAnalysisTimeoutMs }),
-  });
   return {
     ok: checks.every((check) => check.status !== "fail"),
     checks,

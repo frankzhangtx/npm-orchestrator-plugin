@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {verifyRevisionSnapshot, revisionBudget} from "./revisions.js";
 import { runQueuedModel } from "./model-run.js";
+import { gradleBuildRoot } from "../installer/project-capabilities.js";
 import { readStoredProjectProfile } from "../adaptation/profile-store.js";
 import { profileFactsSha256 } from "../adaptation/policy.js";
 import { recheckProjectProfileInputs } from "../adaptation/fingerprint.js";
@@ -57,7 +58,7 @@ export async function queueCli(args: string[]): Promise<unknown> {
     "Profile recheck requires the supervised Worker");
     const item = document.items.find(candidate => candidate.key === active.key)!;
     if (Number(item.contract.schemaVersion) < 10) return {status: "legacy"};
-    const stored = readStoredProjectProfile(item.sourceRoot);
+    const stored = readStoredProjectProfile(gradleBuildRoot(queue.config(), item.sourceRoot));
     invariant(stored, "Approved project profile is missing; refresh the proposal");
     const approved = item.contract.adaptation as {profileSha256: string; inputFingerprint: string};
     invariant(profileFactsSha256(stored.profile) === approved.profileSha256 &&

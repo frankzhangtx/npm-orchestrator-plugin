@@ -64,7 +64,7 @@ export function validateProjectProfile(value: unknown): ProjectProfile {
       !["kotlin", "groovy", "mixed", "unknown"].includes(detection.dsl as string) ||
       !(detection.settingsFile === null || typeof detection.settingsFile === "string" && isAbsolute(detection.settingsFile)) ||
       !Array.isArray(detection.modules) || !Array.isArray(detection.errors) || !Array.isArray(detection.warnings)) fail("static detection does not match identity");
-  if (value.status === "available" && (!detection.isGitRepository || !detection.isAndroidProject || detection.settingsFile === null))
+  if (value.status === "available" && (!detection.isGitRepository || (!detection.isAndroidProject && value.capabilities === null) || detection.settingsFile === null))
     fail("available status lacks a detected Android build");
   if (!Array.isArray(value.versionHints) || value.versionHints.length > 32 || !value.versionHints.every(hint => {
     if (!record(hint)) return false;

@@ -21,6 +21,7 @@ import {
   sha256, QueueStorage, type ProcessIdentity,
 } from "./storage.js";
 import { queuePolicy, type QueuePolicy } from "../config/queue-policy.js";
+import { gradleBuildRoot } from "../installer/project-capabilities.js";
 import { readStoredProjectProfile } from "../adaptation/profile-store.js";
 import { profileFactsSha256 } from "../adaptation/policy.js";
 import { assertProjectProfilePlanningHead, recheckProjectProfileInputs } from "../adaptation/fingerprint.js";
@@ -527,7 +528,7 @@ export class TaskQueue {
     const snapshot = this.planningConfiguration(input.planningHead);
     validateContract(input.contract, snapshot.config);
     if (adaptationVersion(input.contract.schemaVersion)) {
-      const stored = readStoredProjectProfile(this.storage.root);
+      const stored = readStoredProjectProfile(gradleBuildRoot(snapshot.config, this.storage.root));
       invariant(stored, "Approved project profile is missing; refresh the proposal");
       const adaptation = input.contract.adaptation as { profileSha256: string; inputFingerprint: string; policySha256: string };
       invariant(profileFactsSha256(stored.profile) === adaptation.profileSha256 &&
