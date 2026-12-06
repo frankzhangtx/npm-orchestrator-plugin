@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,7 @@ import { previewProjectProfileRefresh, readStoredProjectProfile, refreshProjectP
   rollbackProjectProfile } from "../dist/index.js";
 import { recheckProjectProfileInputs } from "../dist/adaptation/fingerprint.js";
 import { profileFactsSha256 } from "../dist/adaptation/policy.js";
+import { TaskQueue } from "../dist/queue/queue.js";
 import { QueueExecutor } from "../dist/queue/executor.js";
 import { queueCli } from "../dist/queue/cli.js";
 import { processIdentity, recoverLock } from "../dist/queue/storage.js";
@@ -86,14 +87,22 @@ test("Worker rechecks declared private bytes and environment values after profil
   });
 });
 
+function workerFixture(operation) {
+  return fixture((root, options) => {
+    mkdirSync(join(root, "automation"), { recursive: true });
+    copyFileSync(new URL("../templates/automation/config.json", import.meta.url), join(root, "automation/config.json"));
+    return operation(root, options);
+  });
+}
+
 test("Worker rejects changed project inputs before launching a later stage", async () => {
-  await fixture(async (root) => {
+  await workerFixture(async (root) => {
     refreshProjectProfile({ targetDirectory: root, level: "static", environment: process.env });
     const stored = readStoredProjectProfile(root);
     assert.ok(stored?.profile.inputs.complete, JSON.stringify(stored?.profile.inputs.unknownInputs));
     const item = { taskId: "TASK-STAGE", sourceRoot: root, contract: { schemaVersion: 10,
       adaptation: { profileSha256: profileFactsSha256(stored.profile), inputFingerprint: stored.profile.inputsSha256 } } };
-    const executor = new QueueExecutor({ item: () => item, storage: { runtime: join(root, ".git/automation-runtime") } },
+    const executor = new QueueExecutor(Object.assign(new TaskQueue(root), { item: () => item }),
       { key: "stage", id: "RUN-STAGE" });
     writeFileSync(join(root, "app/build.gradle"), "plugins { id 'com.android.library' }\n");
     await assert.rejects(executor.runStageScript(root, "claim-task.sh", [item.taskId]),
@@ -102,10 +111,10 @@ test("Worker rejects changed project inputs before launching a later stage", asy
 });
 
 test("V10 Worker refuses execution when its approved project profile is missing", async () => {
-  await fixture(async (root) => {
+  await workerFixture(async (root) => {
     const item = { taskId: "TASK-NO-PROFILE", sourceRoot: root, contract: { schemaVersion: 10,
       adaptation: { profileSha256: "a".repeat(64), inputFingerprint: "b".repeat(64) } } };
-    const executor = new QueueExecutor({ item: () => item, storage: { runtime: join(root, ".git/automation-runtime") } },
+    const executor = new QueueExecutor(Object.assign(new TaskQueue(root), { item: () => item }),
       { key: "missing", id: "RUN-NO-PROFILE" });
     await assert.rejects(executor.runStageScript(root, "claim-task.sh", [item.taskId]),
       /Approved project profile is missing/);
@@ -113,7 +122,7 @@ test("V10 Worker refuses execution when its approved project profile is missing"
 });
 
 test("V10 Worker refuses a stored profile with incomplete inputs before any stage", async () => {
-  await fixture(async (root, options) => {
+  await workerFixture(async (root, options) => {
     writeFileSync(join(root, "app/build.gradle"),
       "plugins { id 'com.android.library' }\ndef value = System.getenv(keyFromPlugin)\n");
     const diagnosis = previewProjectProfileRefresh(options);
@@ -125,7 +134,7 @@ test("V10 Worker refuses a stored profile with incomplete inputs before any stag
     assert.equal(stored.profile.inputs.complete, false);
     const item = { taskId: "TASK-INCOMPLETE", sourceRoot: root, contract: { schemaVersion: 10,
       adaptation: { profileSha256: profileFactsSha256(stored.profile), inputFingerprint: stored.profile.inputsSha256 } } };
-    const executor = new QueueExecutor({ item: () => item, storage: { runtime: join(root, ".git/automation-runtime") } },
+    const executor = new QueueExecutor(Object.assign(new TaskQueue(root), { item: () => item }),
       { key: "incomplete", id: "RUN-INCOMPLETE" });
     await assert.rejects(executor.runStageScript(root, "claim-task.sh", [item.taskId]),
       /Project inputs changed after profile approval/);
@@ -133,7 +142,7 @@ test("V10 Worker refuses a stored profile with incomplete inputs before any stag
 });
 
 test("supervised stage bridge rechecks inputs after worker environment normalization", async () => {
-  await fixture(async (root) => {
+  await workerFixture(async (root) => {
     refreshProjectProfile({ targetDirectory: root, level: "static", environment: process.env });
     const profile = readStoredProjectProfile(root).profile;
     const runtime = join(root, ".git/automation-runtime");
@@ -169,7 +178,7 @@ test("supervised stage bridge rechecks inputs after worker environment normaliza
 });
 
 test("supervised stage bridge rejects a V10 task without its stored profile", async () => {
-  await fixture(async (root) => {
+  await workerFixture(async (root) => {
     const runtime = join(root, ".git/automation-runtime");
     mkdirSync(join(runtime, "inbox"), {recursive: true});
     writeFileSync(join(runtime, "inbox/queue.json"), JSON.stringify({schemaVersion: 1,

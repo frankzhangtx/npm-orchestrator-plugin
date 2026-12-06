@@ -10,7 +10,7 @@ const templatesRoot = fileURLToPath(new URL("../templates/", import.meta.url));
 const expectedBaselineHashes = new Map([
   ["automation/verification/build-analysis-process.cjs", "8c42989da0204f0811eed9cc555dd2a6f89cf9f56f16cbcf29d9fda02bdddd16"],
   ["automation/verification/build-graph.init.gradle", "b0ee12c3518c9d4e8b9471b28392958ebb88ff5b1c4ef55da45cb26a07313f56"],
-  ["automation/verification/build-policy.cjs", "f8711b0722d91f39f0867a1234e0e8d7145a920abd2eb25331fed4744152f98d"],
+  ["automation/verification/build-policy.cjs", "b148af11754dca15b9610f20fb2d29a646d132575acaf5b80027cfaa9a67eb20"],
   ["automation/verification/contract-protocol.cjs", "847e371cb00a2800b839a20188db72b513ced89e311e864e8e4fa598894718f5"],
   ["automation/verification/framework-preflight.cjs", "188e4090c174360b23bf81eb2b76f6d2e7c3680ff96a005e6ba444f1d1d5282f"],
   ["automation/verification/baseline-snapshot.cjs", "c0b28af3aedef1356b632207cdd36dd851d41a86e874abf9f6a1b2922dedb80d"],
@@ -22,7 +22,7 @@ const expectedBaselineHashes = new Map([
   ["automation/verification/test-selection.cjs", "a44d49770d4f4d9249b39a6ac19aa3b00857e0bd3361549803eee85ab082b305"],
   ["automation/verification/status.cjs", "3eb1ea2a4bbc50be4e6fa5dad1ef8d94ed73a952e04bae4f52b7133d41007ec1"],
   ["automation/verification/worktree.cjs", "2ad71c57580ca2fd97f0abdcc87e80f3081fefbd293f3379fabc699587b3ed8c"],
-  ["automation/verification/runtime.init.gradle", "7dcd2f69eed49245c1be1c5b1dd52295154fdfdfc5e05cd556ff3b437615d394"],
+  ["automation/verification/runtime.init.gradle", "93de356fa773e602bf13c4195fb6a2b6683a0ea6a9ee41b65b8bdd4bdd514218"],
   ["automation/verification/project.cjs", "53dbd8f189fb51be2a848451489015048ddea75186459e636317286d3ef0cf2c"],
   ["automation/verification/recovery.cjs", "f2633fadf3176be6badb56b818f790e5816d4dd5be57081592b08711eccf781e"],
   ["automation/verification/contract.cjs", "0c943c5ba1c8d539d1cb0f9b66bbeafb238471c2377f2cbcfe051b77bcecda1d"],
