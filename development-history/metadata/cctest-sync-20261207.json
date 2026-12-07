@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-07",
+  "scope": "Current retained plans and acceptance outline in cctest/taskdescriptions",
+  "files": [
+    {
+      "source": "/Users/zhanglong/files/program/cctest/taskdescriptions/README.md",
+      "destination": "development-history/batches/cctest-20261207/README.md",
+      "sha256": "ad8f0f4e84580c1a470de9449a1dab2e2edcb7ad52169aa57a9db194075db34d"
+    },
+    {
+      "source": "/Users/zhanglong/files/program/cctest/taskdescriptions/orchestrator-contract-build-policy-implementation-plan-20261025.md",
+      "destination": "development-history/batches/cctest-20261207/orchestrator-contract-build-policy-implementation-plan-20261025.md",
+      "sha256": "0f0516d0a8f59e02ffb348d97fade72a3e2112fd19b8dbfaf173a587e8d5dbe2"
+    },
+    {
+      "source": "/Users/zhanglong/files/program/cctest/taskdescriptions/orchestrator-contract-build-policy-portability-review-20261027.md",
+      "destination": "development-history/batches/cctest-20261207/orchestrator-contract-build-policy-portability-review-20261027.md",
+      "sha256": "10e777f0f75731ce7260b85578b08a1f649548c65aa64cfae8ca4ba7699954d8"
+    },
+    {
+      "source": "/Users/zhanglong/files/program/cctest/taskdescriptions/orchestrator-doctor-project-adaptation-implementation-plan-20261027.md",
+      "destination": "development-history/batches/cctest-20261207/orchestrator-doctor-project-adaptation-implementation-plan-20261027.md",
+      "sha256": "151de914fd40d33f62309cfc1504879ff79a67d4a7a9d762ae53bbebe77d8e94"
+    },
+    {
+      "source": "/Users/zhanglong/files/program/cctest/taskdescriptions/验收与发布大纲.md",
+      "destination": "development-history/batches/cctest-20261207/验收与发布大纲.md",
+      "sha256": "4479222370f699b89b13db88ff0663052b512d573790ad8bf828eb852f6bdc88"
+    }
+  ]
+}

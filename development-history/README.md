@@ -81,3 +81,11 @@
 
 - [开发与验证批次](batches/README.md)：1.4.0 发布资料及未完成的 WordPress resilience 修复现场。
 - [本次目录迁移清单](batches/migration-20261022.json)：旧/新路径及四个源码/工作树的 HEAD、Git 状态对比。
+
+
+## 2026-12-07 开发计划与发布验收同步
+
+- [cctest 保留资料索引](batches/cctest-20261207/README.md)包含合同与构建兼容机制计划、Doctor 工程适配计划、通用性设计参考及验收发布大纲。
+- [验收与发布大纲](batches/cctest-20261207/验收与发布大纲.md)记录开发完成范围、交付后八项修复、回归结果及 1.7.0 的 GitHub/npm 发布身份。
+- [逐文件同步清单](metadata/cctest-sync-20261207.json)记录来源、目标和 SHA-256。本次复制保留原文，cctest 中的资料继续保留。
+- 计划正文中的历史证据链接沿用原路径。详细证据已在前次清理中归档到本机废纸篓，位置见同步目录 README。
