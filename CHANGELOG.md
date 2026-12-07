@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.2 — local doctor remediation (unpublished)
+## 1.7.0 — local doctor remediation (unpublished)
 
 - Inspect the selected Gradle build when a convention plugin applies Android.
   Static discovery reports unconfirmed modules until configuration supplies evidence.
