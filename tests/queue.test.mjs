@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync, statSync, chmodSync } from "no
 import { join } from "node:path";
 import test from "node:test";
 import { assertAuthorized, TaskQueue } from "../dist/queue/queue.js";
+import { queuePolicy } from "../dist/config/queue-policy.js";
 import { guardExecutorCommand } from "../dist/queue/tools.js";
 import { fixture, draft, enqueue, command } from "./queue-fixture.mjs";
 
@@ -294,4 +295,16 @@ test("scheduler does not traverse a workspace while its active executor may be r
   f.queue.storage.transaction(doc=>{doc.active=null;});
   assert.throws(()=>f.queue.reserve(),/Cannot measure retained/);assert.equal(existsSync(marker),true);
  }finally{process.env.PATH=oldPath;f.cleanup();}
+});
+
+test("workspace defaults isolate tasks while explicit fixed-directory policy remains available", () => {
+  assert.equal(queuePolicy({}).workspaceStrategy, "isolatedWorktree");
+  assert.equal(queuePolicy({ workspaceStrategy: "inPlaceExclusive" }).workspaceStrategy, "inPlaceExclusive");
+  const defaults = JSON.parse(readFileSync(new URL("../templates/automation/config.json", import.meta.url), "utf8"));
+  const f = fixture({ workspaceStrategy: defaults.workspaceStrategy });
+  try {
+    const item = enqueue(f, "TASK-DEFAULT");
+    assert.equal(item.workspaceStrategy, "isolatedWorktree");
+    assert.equal(item.commitPolicy, "humanApproval");
+  } finally { f.cleanup(); }
 });

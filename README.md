@@ -33,7 +33,7 @@ installation changes require a fresh snapshot. Changes to the exact
 Version 1.2.3 selects verification tasks from changed source sets and their
 transitive consumers under explicitly approved contracts. Environment recovery
 retries only failed verification steps while preserving candidate-bound evidence.
-The commands below pin version 1.7.0, currently a local, unpublished release.
+The commands below pin version 1.7.1, currently a local, unpublished release.
 Use them after publication; until then use the frozen local-package workflow
 in docs/LOCAL-TRIAL.md for candidate validation.
 See the [changelog](CHANGELOG.md) for release details.
@@ -61,10 +61,10 @@ adds a user-maintained commit-message prefix that is read automatically for
 each task commit and blocks task startup until the required value is filled.
 
 Version `1.0.0` separates interactive planning from a durable background task
-queue. New installations configure `inPlaceExclusive` + `humanApproval`;
+queue. New installations configure `isolatedWorktree` + `humanApproval`;
 task drafts inherit the repository's configured workspace and commit policies
 unless they explicitly override them. Fixed-directory tasks may use
-`autoCommit`. Optional isolated worktrees allow independent tasks to proceed.
+`autoCommit`. Isolated worktrees allow independent tasks to proceed.
 V8 contracts in 1.1.0 may explicitly approve isolated automatic local integration
 and bounded planning refresh; see [V8 continuity](docs/QUEUE.md#v8-isolated-integration-and-planning-refresh-110). Every queued
 execution requires approved compilation/test evidence and independent Review. All
@@ -123,9 +123,9 @@ project builds retain their configured cache behavior.
 ## Quick start
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.7.0 init .
+npx @frankzhang2026/opencode-android-orchestrator@1.7.1 init .
 $EDITOR automation/automation-commit-prefix
-npx @frankzhang2026/opencode-android-orchestrator@1.7.0 doctor .
+npx @frankzhang2026/opencode-android-orchestrator@1.7.1 doctor .
 opencode --agent scheduled-planner .
 ```
 
@@ -135,7 +135,7 @@ a task contract without selecting a primary module. To intentionally restrict
 generated contracts to one module, opt into primary-module scope:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.7.0 init . \
+npx @frankzhang2026/opencode-android-orchestrator@1.7.1 init . \
   --module-scope primary \
   --primary-module :mobile
 ```
@@ -163,7 +163,7 @@ For an existing manifest-managed installation whose generated module/task
 lists are incomplete, refresh all derived Gradle data in one upgrade:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.7.0 upgrade . \
+npx @frankzhang2026/opencode-android-orchestrator@1.7.1 upgrade . \
   --refresh-gradle-discovery
 ```
 
@@ -520,7 +520,7 @@ preparation alone as resource installation;
 ## Init
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.7.0 init .
+npx @frankzhang2026/opencode-android-orchestrator@1.7.1 init .
 $EDITOR automation/automation-commit-prefix
 opencode --agent scheduled-planner .
 ```

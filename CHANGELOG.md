@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.1 — isolated task workspaces (unpublished)
+
+- Default new installations and omitted queue policy values to `isolatedWorktree`.
+  Each task uses its own worktree and branch; explicit `inPlaceExclusive`
+  configuration remains supported.
+- Cover installation defaults and queue policy inheritance with regression tests.
+
 ## 1.7.0 — local doctor remediation (unpublished)
 
 - Inspect the selected Gradle build when a convention plugin applies Android.

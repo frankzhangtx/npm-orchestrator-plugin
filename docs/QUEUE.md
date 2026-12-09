@@ -35,7 +35,7 @@ proposal and the returned contract question. After enqueue, Planner returns;
 you can plan and approve B or C while A is executing or awaiting acceptance.
 Only the current task's plan and contract enter its working diff.
 
-New installations configure `inPlaceExclusive` and `humanApproval` in
+New installations configure `isolatedWorktree` and `humanApproval` in
 `automation/config.json`. A draft that omits either policy inherits the
 repository configuration; an explicit value in the reviewed contract overrides
 that configured default. Human tasks stop at `AWAITING_HUMAN`;
@@ -47,9 +47,9 @@ local commit SHA, authorization source and `pushed: false` (未推送).
 
 | Workspace policy | Commit policy | When the next independent task may start |
 | --- | --- | --- |
-| `inPlaceExclusive` (new-install default) | `humanApproval` (new-install default) | After acceptance, local integration and directory handoff, or approved abort |
+| `inPlaceExclusive` | `humanApproval` | After acceptance, local integration and directory handoff, or approved abort |
 | `inPlaceExclusive` | `autoCommit` (configured default or explicitly sealed override) | After build, contract-scoped tests, Review, local commit/integration and handoff |
-| `isolatedWorktree` | `humanApproval` | After the worker and its children exit and its result is safely sealed |
+| `isolatedWorktree` (new-install default) | `humanApproval` (new-install default) | After the worker and its children exit and its result is safely sealed |
 | `isolatedWorktree` | `autoCommit` | V8 must explicitly authorize isolated auto integration; after verified local handoff, or safe sealing and confirmed exit on a pre-commit failure |
 
 Both workspaces use one execution slot per Git common directory. A retained

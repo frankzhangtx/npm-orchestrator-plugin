@@ -274,6 +274,7 @@ test("plans and installs all managed resources in a Kotlin DSL project", () => {
     );
     assert.equal(automationConfig.androidProject.name, "Init Kotlin");
     assert.equal(automationConfig.schemaVersion, 6);
+    assert.equal(automationConfig.workspaceStrategy, "isolatedWorktree");
     assert.equal(automationConfig.commitMessagePrefixMode, "required");
     assert.equal(automationConfig.androidProject.moduleScope, "all");
     assert.equal(automationConfig.androidProject.primaryModule, ":mobile");

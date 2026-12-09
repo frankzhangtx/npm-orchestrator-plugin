@@ -6,7 +6,7 @@ export interface QueuePolicy {
 }
 
 export function queuePolicy(value: Partial<Record<keyof QueuePolicy, unknown>>): QueuePolicy {
-  const workspaceStrategy = value.workspaceStrategy ?? "inPlaceExclusive";
+  const workspaceStrategy = value.workspaceStrategy ?? "isolatedWorktree";
   const commitPolicy = value.commitPolicy ?? "humanApproval";
   const worktreeBase = value.worktreeBase ?? "";
   const settings = value.queue as Partial<QueuePolicy["queue"]> | undefined;

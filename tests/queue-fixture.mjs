@@ -32,7 +32,8 @@ export function fixture(options = {}) {
   writeFileSync(join(root, "settings.gradle.kts"), 'rootProject.name = "queue-fixture"\ninclude(":app")\n');
   writeFileSync(join(root, "app/build.gradle.kts"), 'plugins { id("com.android.application") }\n');
   const config = JSON.parse(readFileSync(join(root, "automation/config.json"), "utf8"));
-  Object.assign(config, configOptions, { worktreeBase: join(base, "worktrees"), commitMessagePrefixMode: "disabled",
+  // Legacy queue scenarios explicitly exercise the fixed-directory policy.
+  Object.assign(config, { workspaceStrategy: "inPlaceExclusive" }, configOptions, { worktreeBase: join(base, "worktrees"), commitMessagePrefixMode: "disabled",
     androidProject: { name: "queue-fixture", gradleDsl: "kotlin", settingsFile: "settings.gradle.kts", moduleScope: "all", primaryModule: ":app",
       modules: [{ gradlePath: ":app", directory: "app", buildFile: "app/build.gradle.kts", dsl: "kotlin", type: "application", namespace: "example.queue", applicationId: "example.queue" }],
       productionPaths: ["app/src/main/**"], testPaths: ["app/src/test/**", "app/src/androidTest/**"] } });
