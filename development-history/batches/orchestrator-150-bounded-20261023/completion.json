@@ -1,0 +1,19 @@
+{
+  "version": "1.5.0",
+  "mainHead": "2d285f543417d1ac129654b7de791fce15cf049e",
+  "mergedImplementation": "cd215a523478560ffc4142e813380da87fad3473",
+  "temporaryWorktreeRemoved": true,
+  "temporaryBranchRemoved": true,
+  "temporaryStashRemoved": true,
+  "preexistingHistoryFilesPreserved": 43,
+  "mainRebuiltBytesMatchFrozenPackage": true,
+  "wordpressInstallationOk": true,
+  "wordpressRestorationOk": true,
+  "wordpressVersion": "1.4.0",
+  "wordpressQueueEmptyPaused": true,
+  "sourceCommitted": true,
+  "historyRecordsRemainUncommitted": true,
+  "pushed": false,
+  "published": false,
+  "finishedAt": "2026-10-23T13:37:54.667858+00:00"
+}

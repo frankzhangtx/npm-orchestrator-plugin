@@ -1,0 +1,11 @@
+{
+  "task": "TASK-DEFAULTSORT-20261022@1",
+  "archivedRuntimeFiles": 3,
+  "archiveSha256": "9a81960a58d4c103793ddf53731fef5c638d225fdd223936f69f19206fbf4833",
+  "queueEmpty": true,
+  "paused": true,
+  "trialServerStopped": true,
+  "wordpressHead": "0e0124d1cfba308a52e3d43ff60b71e7680f56c1",
+  "installationVersion": "1.4.0",
+  "installationAndBusinessUnchanged": true
+}

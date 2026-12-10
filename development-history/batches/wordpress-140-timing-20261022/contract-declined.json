@@ -1,0 +1,31 @@
+{
+  "question": {
+    "id": "que_162f8d934001FU80A2T1sc9ctC",
+    "sessionID": "ses_e9d0db847fferNcaUONyecN39j",
+    "questions": [
+      {
+        "question": "确认将 TASK-DEFAULTSORT-20261022@1（摘要 bc0c11d491bd，目标 feature-0602-cases-opencode-test）按已展示的合同及提交策略入队？",
+        "header": "合同确认",
+        "options": [
+          {
+            "label": "批准入队 TASK-DEFAULTSORT-20261022@1：通过选定回归测试（无法确定影响时扩大至模块）及所需构建和独立 Review 后自动本地提交并集成，不推送远程。按实际改动选择目标及调用方测试；允许复用同一冻结候选的通过证据，变化后重新验证。规划基线变化须重新审批。",
+            "description": "确认已展示的这份方案或成果。"
+          },
+          {
+            "label": "暂不批准。",
+            "description": "保留当前内容，调整后重新确认。"
+          }
+        ],
+        "multiple": false
+      }
+    ],
+    "tool": {
+      "messageID": "msg_162f8a4ec001h6zRILtBjMFuo1",
+      "callID": "call_00_ILffAvpGKexKWh4Ljxgg9638"
+    }
+  },
+  "answer": "暂不批准。",
+  "result": true,
+  "answeredAtMs": 1792662168960,
+  "authorization": "User explicitly requested selecting this option in WordPress OpenCode."
+}

@@ -1,0 +1,22 @@
+{
+  "completedAt": "2026-10-22T07:26:17.730840+00:00",
+  "abortedTask": "TASK-IMGCACHE-001@1",
+  "recoveryCommit": "5e4acf4f3f324df58ca634d86cc36b7c92c24f85",
+  "archivedDrafts": [],
+  "oldDrafts": [
+    "TASK-WEEKLYDATE-001@2",
+    "TASK-STRICTDATE-001@2",
+    "TASK-PHONEPREFIX-001@2"
+  ],
+  "archive": "runtime-after-abort.tgz",
+  "verifiedArchiveFiles": 710,
+  "archiveSha256": "c11c6111063d4497f75e96f6488f23af1faa29f009ff92281233d9ff3e5d9751",
+  "queueEmpty": true,
+  "serviceStopped": true,
+  "paused": true,
+  "installationVersion": "1.3.6",
+  "installationBytesUnchanged": true,
+  "businessHeadUnchanged": true,
+  "worktreeClean": true,
+  "baselineComparisonNote": "Branch and Git status intentionally changed by official abort; installation files and business HEAD verified unchanged."
+}

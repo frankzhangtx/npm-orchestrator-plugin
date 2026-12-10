@@ -1,0 +1,84 @@
+{
+  "scope": "targeted verification; no new WordPress business trial or permanent upgrade",
+  "results": [
+    {
+      "group": "scope selector and legacy impact compatibility",
+      "passed": 16
+    },
+    {
+      "group": "bounded queue lifecycle and same-candidate lint recovery",
+      "passed": 2,
+      "durationMs": 114300,
+      "counts": {
+        "baseline": 0,
+        "red": 1,
+        "green": 1,
+        "review": 0,
+        "finalFocused": 1,
+        "assemble": 1,
+        "help": 0
+      }
+    },
+    {
+      "group": "intake, capability defaults, affected queue, doctor and related entry regressions",
+      "passedUnique": 76,
+      "note": "Fixture and managed-file count assertions corrected before final passing reruns."
+    },
+    {
+      "group": "bounded execution, reuse, selected baseline regression, recovery policy, stage checkpoints, status and bundled skills",
+      "passed": 24,
+      "note": "Initial targeted group; one additional preparation test subsequently passed in final group below."
+    },
+    {
+      "group": "shell/OpenCode template migration and bounded execution",
+      "passed": 13
+    },
+    {
+      "group": "resource template migration and bundled skill inventory",
+      "passed": 9
+    },
+    {
+      "group": "baseline snapshot and inventory",
+      "passed": 26
+    },
+    {
+      "group": "real cached Gradle 9.4.1 integration",
+      "passed": 1,
+      "durationMs": 55421,
+      "checks": [
+        "UP-TO-DATE compilation",
+        "FROM-CACHE compilation",
+        "Test executes for fresh evidence",
+        "reject extra Test/lint/Delete dependencies"
+      ]
+    },
+    {
+      "group": "1.5.0 release metadata, documentation, upgrade, package contents and version doctor",
+      "passed": 29,
+      "note": "One stale upgrade output regex corrected, then the failing case rerun successfully."
+    },
+    {
+      "group": "TypeScript build",
+      "result": "passed"
+    },
+    {
+      "group": "WordPress installation and baseline comparison",
+      "result": "passed",
+      "version": "1.4.0",
+      "doctorOk": true,
+      "installationOk": true,
+      "restorationOk": true
+    },
+    {
+      "group": "legacy queue baseline recovery",
+      "passed": 19,
+      "durationMs": 324800
+    }
+  ],
+  "limitations": [
+    "Not a full plugin test suite.",
+    "No WordPress Android business task was executed with 1.5.0.",
+    "Gradle 6.7.1 compatibility property handling follows the existing collector; the new guard was executed against cached Gradle 9.4.1.",
+    "Snapshot source mapping is deliberately limited to supported ordinary Java/Kotlin test definitions; uncertain mappings stop instead of broadening verification."
+  ]
+}

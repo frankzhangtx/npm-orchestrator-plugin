@@ -1,0 +1,182 @@
+{
+  "paths": [
+    "development-history/batches/README.md",
+    "development-history/batches/wordpress-140-timing-20261022",
+    "development-history/batches/wordpress-task-cleanup-20261022",
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022"
+  ],
+  "files": {
+    "development-history/batches/README.md": {
+      "sha256": "0e60d74d1f253827f3561a029d2c2fa3ba6743b9ae8554482f8b2f8d687594a5",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/contract-declined.json": {
+      "sha256": "3a14215881d6663a4d0a0e8b3299c0a16e2d7e90a86eafacc8e4ebbaf8c57fbf",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/doctor-upgraded.json": {
+      "sha256": "62863003bb8e5b862626b8dc11f669a49112730c3be5efb6453f78d3905e9523",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/live-question.json": {
+      "sha256": "db39272a093d3b32db29c7c89a4a0728103b99a8e73eb56d48e378a1206076a6",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/live-session-status.json": {
+      "sha256": "78dfe0a1751c01af9482fdd343ec51c44d8153e9f587e9bc3aa25445d6abf556",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/native-command-result.json": {
+      "sha256": "8c698a9af7bcf0956de7394120261953cacba9e8c08f7caa8651a1de73612def",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/native-messages.json": {
+      "sha256": "0d8b1dae31ef078bf74c89a69c2e0355be94c9f6a3660d45a2857a321e0c7463",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/native-session.json": {
+      "sha256": "a1dc7cbc88c1c857d25f1f040a06bace8269f2aa4e425e99244801cc91310f14",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/proposal-answer.json": {
+      "sha256": "06e3f07ddc513d73cf835d306bf4164b4e41064067bd7b003d86850a6f242f62",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/revision-request.json": {
+      "sha256": "0a88675743546e84798fe88c111ee8f73e1a839bf895af0af283fcaef6cb9d4a",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/upgrade-commit.json": {
+      "sha256": "44c9546000fc849b04b0c734514525841a53adc3f23771f76802f28417e0f836",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/upgrade-push-receipt.json": {
+      "sha256": "2c3529ebb8b861851da9a3eb4bb20ac9b6a9e363a7bc6084b3345b74080dfe58",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-140-timing-20261022/upgrade.json": {
+      "sha256": "2c4cb80545a76ab6cb1afeab402044b2dfaeecfe1d1e9b032ef04183a71544b7",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/abort-request.log": {
+      "sha256": "291fbbc084825840c0cee512e23bd57d8673d1d851a406c964394d08860c6154",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/baseline.json": {
+      "sha256": "d533f2e1f83be099fdebe4065137a2f009b80fa7ec18cacca9310829bc9363b4",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/business-before.patch": {
+      "sha256": "486dc5b026e9e2befa91e0762c4fb90f5007f63e1dfde670ace2057c9b9d6d5d",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/cleanup-receipt.json": {
+      "sha256": "81cc7d997b07ba8652c38ca396e79725f1c75b167a18d29d021ef9b1cc055e73",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/doctor-before.log": {
+      "sha256": "c147578bec3cf23ea92eedb0b9f6c636b592a2b91e7c293c1cb277d6ff049210",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/doctor-final.log": {
+      "sha256": "c147578bec3cf23ea92eedb0b9f6c636b592a2b91e7c293c1cb277d6ff049210",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/final-baseline-comparison.json": {
+      "sha256": "50b9753c6d5cd13176fc05702cb009a4358a6066d3f8b232d06a62acabfc533f",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/queue-after-abort.json": {
+      "sha256": "9c8ecb155db47932d20553199d725564c16819fa1ca9528dc7684849aeb19995",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/queue-before.json": {
+      "sha256": "5c815004661479c73a174a3cc8ca8525d2577b6d36fc7d5b4ea47629c73916b1",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/queue-final.json": {
+      "sha256": "322fff0f71a3f50941169ba27881a0318657154f8b138b3e19efd797d45f600e",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/report.md": {
+      "sha256": "d8359eddcd5f9003fe868198a2268b4cb986202f3b9ec69405f98c37e8865c1c",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/runtime-after-abort.tgz": {
+      "sha256": "c11c6111063d4497f75e96f6488f23af1faa29f009ff92281233d9ff3e5d9751",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/runtime-before.tgz": {
+      "sha256": "966bb7731dec6cf02710109d782830d421c150c8aba3f2b17d7197bcf41dc431",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/task-files/automation/tasks/TASK-IMGCACHE-001.json": {
+      "sha256": "f4a1ed59870cd9e87088fbced0eeb7020611027c040c7cabd117903cfffd95de",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-task-cleanup-20261022/task-files/docs/plans/TASK-IMGCACHE-001.md": {
+      "sha256": "4c2c2103eabe224fc03c4419c0a69cb96846f385e46011c23c62e6b160a9ef1d",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/abort-session.json": {
+      "sha256": "a17fcf0a2f50e2d495e4f90ce263410edc183add6c62699a2facbccf60410f74",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/before.json": {
+      "sha256": "c3370da25bb55b7a3612e26f4e863574f096f7fe0cc70931fa77ce79a60a13e2",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/doctor-before.log": {
+      "sha256": "78015ac6affc38e84796205067b79c23c2572b7bda90966bce932c276b738587",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/doctor-final.log": {
+      "sha256": "78015ac6affc38e84796205067b79c23c2572b7bda90966bce932c276b738587",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/final.json": {
+      "sha256": "02a5b36fcd93a112ccad60ec2836dee3c4f9345759363cff66113a122d5b203b",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/native-messages.json": {
+      "sha256": "3c640ab5fdc0a5bbe5f636251ced071870dd1c1849eb6589f742dbcc7e8816ca",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/native-status-after.json": {
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/questions-after.json": {
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/questions-before.json": {
+      "sha256": "a095c903e730a4fe930856958b1e87e8f646d192f5d3db374deca79922f896c2",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/queue-before.json": {
+      "sha256": "086c1ca5198c3efb5e6241acab46166ad5a9f25e276cd5fec4c023463ba9c662",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/queue-final.json": {
+      "sha256": "322fff0f71a3f50941169ba27881a0318657154f8b138b3e19efd797d45f600e",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/receipt.json": {
+      "sha256": "c71da6ed9fa4b10d5def090412c3d392938e99d7746525591ad4b97aaf3344fe",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/reject-que_162ff7792001kCGaUYp21R8uyG.json": {
+      "sha256": "a17fcf0a2f50e2d495e4f90ce263410edc183add6c62699a2facbccf60410f74",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/report.md": {
+      "sha256": "c2ce80e12069a3693e8776d084383df6207ff3507f05ad0ec6f5b01e452d854b",
+      "mode": 420
+    },
+    "development-history/batches/wordpress-150-preimplementation-cleanup-20261022/runtime-before.tgz": {
+      "sha256": "9a81960a58d4c103793ddf53731fef5c638d225fdd223936f69f19206fbf4833",
+      "mode": 420
+    }
+  }
+}

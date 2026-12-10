@@ -1,0 +1,22 @@
+{
+  "time": "2026-10-22T08:09:06.887147+00:00",
+  "originalHead": "2c5e68b4cb82001a799339fa319cc33bc4b55541",
+  "upgradeHead": "0e0124d1cfba308a52e3d43ff60b71e7680f56c1",
+  "branch": "feature-0602-cases-opencode-test",
+  "paths": [
+    ".opencode/agents/scheduled-planner.md",
+    "automation/task-contract.schema.json",
+    "automation/tasks/TASK-TEMPLATE.json.example",
+    "automation/verification/inventory.cjs",
+    "automation/verification/project.cjs",
+    "automation/verification/recovery.cjs",
+    "automation/verification/selected-tests.cjs",
+    "automation/verification/test-selection.cjs",
+    "automation/verification/verification-reuse.cjs",
+    "opencode.json",
+    "scripts/automation/acceptance-report.sh",
+    "scripts/automation/lib.sh"
+  ],
+  "version": "1.4.0",
+  "cli": "/Users/zhanglong/.npm/_npx/263d01e74e7968e3/node_modules/@frankzhang2026/opencode-android-orchestrator/dist/cli.js"
+}

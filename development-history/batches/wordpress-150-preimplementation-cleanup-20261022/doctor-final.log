@@ -1,0 +1,52 @@
+OpenCode Android Orchestrator doctor
+
+[PASS] OpenCode version: OpenCode 1.15.13 is certified.
+  Detected executable: opencode
+[PASS] Git root: Found /Users/zhanglong/files/program/wordpresslocal/WordPress.
+[PASS] Android/Gradle project: Detected 12 Android module(s) using groovy DSL.
+  Settings: /Users/zhanglong/files/program/wordpresslocal/WordPress/settings.gradle
+  :WordPress: application (/Users/zhanglong/files/program/wordpresslocal/WordPress/WordPress/build.gradle)
+  :libs:analytics: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/analytics/build.gradle)
+  :libs:annotations: jvm-library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/annotations/build.gradle)
+  :libs:editor: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/editor/build.gradle)
+  :libs:fluxc: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/fluxc/build.gradle)
+  :libs:fluxc-annotations: jvm-library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/fluxc-annotations/build.gradle)
+  :libs:fluxc-processor: jvm-library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/fluxc-processor/build.gradle)
+  :libs:image-editor: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/image-editor/build.gradle)
+  :libs:mocks: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/mocks/build.gradle)
+  :libs:networking: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/networking/build.gradle)
+  :libs:posttypes: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/posttypes/build.gradle)
+  :libs:processors: jvm-library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/processors/build.gradle)
+[PASS] Gradle Wrapper: gradlew and gradle-wrapper.properties are present.
+  /Users/zhanglong/files/program/wordpresslocal/WordPress/gradlew
+[PASS] Git command: git is available.
+  git version 2.48.1
+[PASS] jq command: jq is available.
+  jq-1.7.1-apple
+[PASS] ripgrep command: rg is available.
+  ripgrep 15.2.0 (rev e89fff89ac)
+[PASS] shasum command: shasum is available.
+  6.02
+[PASS] Java command: java is available.
+  openjdk version "21.0.11" 2026-04-21
+[PASS] Android SDK: Found Android SDK at /Users/zhanglong/Library/Android/sdk.
+  Source: ANDROID_HOME
+[PASS] Actual Gradle build JVM: Gradle 9.4.1 configures with Java 21.0.11.
+  /usr/local/Cellar/openjdk@21/21.0.11/libexec/openjdk.jdk/Contents/Home
+[PASS] Installation manifest: @frankzhang2026/opencode-android-orchestrator@1.4.0 tracks 58 installed files.
+  Installation ID: upgrade-20261022075433048-b788eff7-c899-49d5-a919-512990b2bad4
+[PASS] Managed resources: All 58 managed files match the manifest or supported verification-policy overrides.
+[PASS] Managed permissions: All managed modes match; 29 automation scripts are executable.
+[PASS] Installation backups: 1 required original-file backup(s) match the manifest.
+[PASS] Managed configuration: OpenCode, AGENTS, and adaptive Android configuration are consistent.
+  OpenCode configuration: opencode.json
+  AGENTS managed block: present and unchanged
+  Automation module scope: all
+  Automation default module: :WordPress
+  Unit-test verification: enabled
+  Android lint verification: disabled
+  Commit-message prefix mode: required
+[PASS] Commit-message prefix: The required user-maintained commit-message prefix is configured.
+  /Users/zhanglong/files/program/wordpresslocal/WordPress/automation/automation-commit-prefix
+
+Result: OK

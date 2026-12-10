@@ -1,0 +1,26 @@
+[
+  {
+    "id": "que_162ff7792001kCGaUYp21R8uyG",
+    "sessionID": "ses_e9d0db847fferNcaUONyecN39j",
+    "questions": [
+      {
+        "question": "\u662f\u5426\u6279\u51c6\u4fee\u8ba2\u65b9\u6848\uff1a\u5bf9\u540c\u4e00\u4e24\u6587\u4ef6\u952e\u6392\u5e8f\u884c\u4e3a\uff0c\u5c06 verification.scope.variants \u4ece all \u6536\u7a84\u4e3a debug\uff0c\u540c\u65f6\u4fdd\u7559\u56e0 :WordPress \u4f9d\u8d56 :libs:processors \u800c\u5fc5\u9700\u7684 WordPress Debug \u5355\u6d4b\u4e0e Debug \u6784\u5efa\u3001\u72ec\u7acb Review\uff0cinventory \u4fdd\u6301 focusedBaseline/reject/reject\uff0c\u5de5\u4f5c\u533a inPlaceExclusive + \u63d0\u4ea4 autoCommit\uff0c\u4e14\u4fdd\u7559\u65e7 v1 \u8349\u6848\u4e0d\u5165\u961f\uff1f",
+        "header": "\u65b9\u6848\u786e\u8ba4",
+        "options": [
+          {
+            "label": "\u6279\u51c6\u65b9\u6848\uff0c\u751f\u6210\u8ba1\u5212\u548c\u4efb\u52a1\u5408\u540c\u3002",
+            "description": "\u5c01\u5b58 v2 \u8349\u6848\uff1a\u540c\u4e00\u4e24\u6587\u4ef6\u884c\u4e3a\uff0cscope variants \u6539\u4e3a debug\uff1b\u4fdd\u7559 WordPress Debug \u5355\u6d4b\u4e0e Debug \u6784\u5efa\u3001\u72ec\u7acb Review\uff0cemptyBaseline \u4ecd\u4e3a reject\uff1b\u5c01\u5b58\u540e\u5c55\u793a\u771f\u5b9e\u9a8c\u8bc1\u9884\u89c8\u518d\u8bf7\u6c42\u5408\u540c\u786e\u8ba4\u3002"
+          },
+          {
+            "label": "\u8c03\u6574\u65b9\u6848\u3002",
+            "description": "\u5bf9\u53d8\u4f53\u3001\u8303\u56f4\u3001\u8ba1\u65f6\u53e3\u5f84\u6216\u7b56\u7565\u63d0\u51fa\u4fee\u6539\uff0c\u6682\u4e0d\u5c01\u5b58\u65b0\u7248\u672c\u3002"
+          }
+        ]
+      }
+    ],
+    "tool": {
+      "messageID": "msg_162ff4949001wcInt42fxiM4N4",
+      "callID": "call_00_dm3eXmHfyX2BdMavZ0L42516"
+    }
+  }
+]

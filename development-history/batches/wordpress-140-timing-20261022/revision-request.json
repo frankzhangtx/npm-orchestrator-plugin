@@ -1,0 +1,4 @@
+{
+  "timeMs": 1792662260029,
+  "text": "Revise the declined proposal for the same two-file key-sorting behavior to verification.scope variants=\"debug\" instead of \"all\". Keep all required cross-module validation; do not bypass gates, edit capabilities, or claim processors-only verification. Explain that WordPress Debug unit tests and Debug assemblies remain required due to the dependency. Display a revised proposal and request a fresh proposal approval; do not enqueue or reuse prior approvals. After actual approval, seal a new draft version and display the exact real verification preview before requesting contract approval. Preserve the old unapproved draft. Keep emptyBaseline=\"reject\". The original user objective is to measure one simple coding task, with planning/approval wait/execution durations separated."
+}

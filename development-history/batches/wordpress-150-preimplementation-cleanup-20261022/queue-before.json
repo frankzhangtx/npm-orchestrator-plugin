@@ -1,0 +1,218 @@
+{
+  "service": {
+    "running": false,
+    "owner": null
+  },
+  "schemaVersion": 1,
+  "sequence": 0,
+  "paused": true,
+  "fault": null,
+  "strategy": null,
+  "drafts": [
+    {
+      "proposalApproval": {
+        "id": "5bb88f90-8a24-4255-bb90-01667791fc6f",
+        "sessionID": "ses_e9d0db847fferNcaUONyecN39j",
+        "questionCallID": "call_00_zEe75PQC4rCGj0aNck9N8802",
+        "kind": "proposal",
+        "binding": "proposal",
+        "selected": "批准方案，生成计划和任务合同。",
+        "approvedAt": "2026-10-22T09:34:45.705Z",
+        "messageID": "msg_162f81c93001fbiyguKQ8KEDkG"
+      },
+      "planningInputsSha256": "6dcd8226a443430851de7c8c584884457cf9beacd7c80f8659915ca7f0dcc8cf",
+      "key": "TASK-DEFAULTSORT-20261022@1",
+      "taskId": "TASK-DEFAULTSORT-20261022",
+      "version": 1,
+      "contract": {
+        "schemaVersion": 8,
+        "id": "TASK-DEFAULTSORT-20261022",
+        "title": "Sort generated remoteFieldConfigDefaults entries by key ascending",
+        "designApproved": true,
+        "planPath": "docs/plans/TASK-DEFAULTSORT-20261022.md",
+        "ambiguityPolicy": "BLOCKED",
+        "maxFixLoops": 1,
+        "maxChangedFiles": 2,
+        "allowedPaths": [
+          "libs/processors/src/main/java/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilder.kt",
+          "libs/processors/src/test/kotlin/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilderTest.kt"
+        ],
+        "forbiddenPaths": [
+          ".automation-worktree-allowlist",
+          ".opencode/**",
+          ".automation-plugin/**",
+          "automation/**",
+          "scripts/automation/**",
+          "opencode.json",
+          "opencode.jsonc",
+          "AGENTS.md",
+          "gradle/**",
+          "gradlew",
+          "gradlew.bat",
+          "settings.gradle",
+          "settings.gradle.kts",
+          "build.gradle",
+          "build.gradle.kts",
+          "**/build.gradle",
+          "**/build.gradle.kts",
+          "WordPress/build.gradle",
+          "libs/analytics/build.gradle",
+          "libs/annotations/build.gradle",
+          "libs/editor/build.gradle",
+          "libs/fluxc/build.gradle",
+          "libs/fluxc-annotations/build.gradle",
+          "libs/fluxc-processor/build.gradle",
+          "libs/image-editor/build.gradle",
+          "libs/mocks/build.gradle",
+          "libs/networking/build.gradle",
+          "libs/posttypes/build.gradle",
+          "libs/processors/build.gradle",
+          "libs/processors/src/main/java/org/wordpress/android/processor/RemoteConfigProcessor.kt",
+          "docs/plans/TASK-DEFAULTSORT-20261022.md"
+        ],
+        "allowedWorkflowSkills": [
+          "android-orchestrator-test-driven-development",
+          "android-orchestrator-systematic-debugging",
+          "android-orchestrator-verification-before-completion"
+        ],
+        "acceptanceCriteria": [
+          "RemoteFieldConfigDefaultsBuilder(mapOf(\"keyC\" to \"valueC\", \"keyA\" to \"valueA\", \"keyB\" to \"valueB\")).getContent().toString() lists entries in the order keyA/valueA, keyB/valueB, keyC/valueC, independent of the input map insertion order",
+          "The existing two-entry expectation (keyA/valueA then keyB/valueB, unchanged imports, indentation, separators and trailing newline) still matches exactly",
+          "The empty-map expectation still produces the existing mapOf( newline ) text with no entries"
+        ],
+        "nonGoals": [
+          "No numeric-aware, case-insensitive, locale-dependent or otherwise custom key ordering; ascending Kotlin String natural comparison (sorted()) is the whole ordering rule",
+          "No change to RemoteConfigProcessor, RemoteFeatureConfigDefaultsBuilder, FeaturesInDevelopmentDefaultsBuilder or RemoteFeatureConfigCheckBuilder",
+          "No change to the generated file name, package, imports, indentation, separators, file comment or empty-map output shape",
+          "No new dependencies, no Gradle, build or automation configuration changes, no documentation changes other than the sealed plan",
+          "No device or instrumentation tests; the :libs:processors module is a pure JVM library with no device test tasks",
+          "No refactor beyond replacing the iteration source with a key-sorted iteration"
+        ],
+        "targetTests": [
+          {
+            "gradleTask": ":libs:processors:test",
+            "filter": "org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest"
+          }
+        ],
+        "deviceTestsRequired": false,
+        "testPolicy": "required",
+        "testPolicyReason": "An output-ordering behavior change needs a focused regression test proving key-ascending generation while the existing format and empty-map tests prove preserved behavior",
+        "verification": {
+          "version": 2,
+          "maxPreparationFixes": 1,
+          "cases": [
+            {
+              "id": "SORT-KEY-ASC",
+              "criterion": 1,
+              "intent": "change",
+              "before": "fail",
+              "after": "pass",
+              "source": "userRequirement",
+              "test": {
+                "target": 0,
+                "className": "org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest",
+                "name": "given keys out of insertion order, when building the object, then generate entries sorted by key ascending"
+              },
+              "expectedFailure": {
+                "type": "org.junit.ComparisonFailure",
+                "origin": {
+                  "className": "org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest",
+                  "methodName": "given keys out of insertion order, when building the object, then generate entries sorted by key ascending"
+                }
+              }
+            },
+            {
+              "id": "PRESERVED-FORMAT",
+              "criterion": 2,
+              "intent": "preserve",
+              "before": "pass",
+              "after": "pass",
+              "source": "baselineCapture",
+              "test": {
+                "target": 0,
+                "className": "org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest",
+                "name": "given a list of remote fields, when building the object, then generate list of remote fields"
+              }
+            },
+            {
+              "id": "EMPTY-MAP",
+              "criterion": 3,
+              "intent": "preserve",
+              "before": "pass",
+              "after": "pass",
+              "source": "baselineCapture",
+              "test": {
+                "target": 0,
+                "className": "org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest",
+                "name": "given an empty list of remote fields, when building the object, then generate empty list of remote fields"
+              }
+            }
+          ],
+          "inventory": {
+            "mode": "focusedBaseline",
+            "existingSkips": "reject",
+            "emptyBaseline": "reject"
+          },
+          "scope": {
+            "version": 2,
+            "mode": "affected-tests",
+            "variants": "all",
+            "maxManualRetries": 1
+          }
+        },
+        "recovery": {
+          "version": 1,
+          "scope": "baseline",
+          "maxEnvironmentRetries": 1,
+          "maxManualRetries": 1,
+          "maxElapsedMs": 600000,
+          "initialDelayMs": 2000,
+          "maxDelayMs": 30000,
+          "maxSameFailureRetries": 1
+        },
+        "execution": {
+          "version": 1,
+          "maxRunMs": 1800000,
+          "maxStageMs": 900000,
+          "terminationGraceMs": 10000
+        },
+        "stageRecovery": {
+          "version": 1,
+          "maxEnvironmentRetries": 1,
+          "maxElapsedMs": 600000,
+          "initialDelayMs": 2000,
+          "maxDelayMs": 30000,
+          "maxSameFailureRetries": 1
+        },
+        "continuity": {
+          "version": 1,
+          "isolatedAutoIntegration": false,
+          "planningRefresh": "reject",
+          "planningInputs": [
+            "libs/processors/src/main/java/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilder.kt",
+            "libs/processors/src/test/kotlin/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilderTest.kt",
+            "libs/processors/build.gradle"
+          ]
+        }
+      },
+      "contractText": "{\n  \"schemaVersion\": 8,\n  \"id\": \"TASK-DEFAULTSORT-20261022\",\n  \"title\": \"Sort generated remoteFieldConfigDefaults entries by key ascending\",\n  \"designApproved\": true,\n  \"planPath\": \"docs/plans/TASK-DEFAULTSORT-20261022.md\",\n  \"ambiguityPolicy\": \"BLOCKED\",\n  \"maxFixLoops\": 1,\n  \"maxChangedFiles\": 2,\n  \"allowedPaths\": [\n    \"libs/processors/src/main/java/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilder.kt\",\n    \"libs/processors/src/test/kotlin/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilderTest.kt\"\n  ],\n  \"forbiddenPaths\": [\n    \".automation-worktree-allowlist\",\n    \".opencode/**\",\n    \".automation-plugin/**\",\n    \"automation/**\",\n    \"scripts/automation/**\",\n    \"opencode.json\",\n    \"opencode.jsonc\",\n    \"AGENTS.md\",\n    \"gradle/**\",\n    \"gradlew\",\n    \"gradlew.bat\",\n    \"settings.gradle\",\n    \"settings.gradle.kts\",\n    \"build.gradle\",\n    \"build.gradle.kts\",\n    \"**/build.gradle\",\n    \"**/build.gradle.kts\",\n    \"WordPress/build.gradle\",\n    \"libs/analytics/build.gradle\",\n    \"libs/annotations/build.gradle\",\n    \"libs/editor/build.gradle\",\n    \"libs/fluxc/build.gradle\",\n    \"libs/fluxc-annotations/build.gradle\",\n    \"libs/fluxc-processor/build.gradle\",\n    \"libs/image-editor/build.gradle\",\n    \"libs/mocks/build.gradle\",\n    \"libs/networking/build.gradle\",\n    \"libs/posttypes/build.gradle\",\n    \"libs/processors/build.gradle\",\n    \"libs/processors/src/main/java/org/wordpress/android/processor/RemoteConfigProcessor.kt\",\n    \"docs/plans/TASK-DEFAULTSORT-20261022.md\"\n  ],\n  \"allowedWorkflowSkills\": [\n    \"android-orchestrator-test-driven-development\",\n    \"android-orchestrator-systematic-debugging\",\n    \"android-orchestrator-verification-before-completion\"\n  ],\n  \"acceptanceCriteria\": [\n    \"RemoteFieldConfigDefaultsBuilder(mapOf(\\\"keyC\\\" to \\\"valueC\\\", \\\"keyA\\\" to \\\"valueA\\\", \\\"keyB\\\" to \\\"valueB\\\")).getContent().toString() lists entries in the order keyA/valueA, keyB/valueB, keyC/valueC, independent of the input map insertion order\",\n    \"The existing two-entry expectation (keyA/valueA then keyB/valueB, unchanged imports, indentation, separators and trailing newline) still matches exactly\",\n    \"The empty-map expectation still produces the existing mapOf( newline ) text with no entries\"\n  ],\n  \"nonGoals\": [\n    \"No numeric-aware, case-insensitive, locale-dependent or otherwise custom key ordering; ascending Kotlin String natural comparison (sorted()) is the whole ordering rule\",\n    \"No change to RemoteConfigProcessor, RemoteFeatureConfigDefaultsBuilder, FeaturesInDevelopmentDefaultsBuilder or RemoteFeatureConfigCheckBuilder\",\n    \"No change to the generated file name, package, imports, indentation, separators, file comment or empty-map output shape\",\n    \"No new dependencies, no Gradle, build or automation configuration changes, no documentation changes other than the sealed plan\",\n    \"No device or instrumentation tests; the :libs:processors module is a pure JVM library with no device test tasks\",\n    \"No refactor beyond replacing the iteration source with a key-sorted iteration\"\n  ],\n  \"targetTests\": [\n    {\n      \"gradleTask\": \":libs:processors:test\",\n      \"filter\": \"org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest\"\n    }\n  ],\n  \"deviceTestsRequired\": false,\n  \"testPolicy\": \"required\",\n  \"testPolicyReason\": \"An output-ordering behavior change needs a focused regression test proving key-ascending generation while the existing format and empty-map tests prove preserved behavior\",\n  \"verification\": {\n    \"version\": 2,\n    \"maxPreparationFixes\": 1,\n    \"cases\": [\n      {\n        \"id\": \"SORT-KEY-ASC\",\n        \"criterion\": 1,\n        \"intent\": \"change\",\n        \"before\": \"fail\",\n        \"after\": \"pass\",\n        \"source\": \"userRequirement\",\n        \"test\": {\n          \"target\": 0,\n          \"className\": \"org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest\",\n          \"name\": \"given keys out of insertion order, when building the object, then generate entries sorted by key ascending\"\n        },\n        \"expectedFailure\": {\n          \"type\": \"org.junit.ComparisonFailure\",\n          \"origin\": {\n            \"className\": \"org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest\",\n            \"methodName\": \"given keys out of insertion order, when building the object, then generate entries sorted by key ascending\"\n          }\n        }\n      },\n      {\n        \"id\": \"PRESERVED-FORMAT\",\n        \"criterion\": 2,\n        \"intent\": \"preserve\",\n        \"before\": \"pass\",\n        \"after\": \"pass\",\n        \"source\": \"baselineCapture\",\n        \"test\": {\n          \"target\": 0,\n          \"className\": \"org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest\",\n          \"name\": \"given a list of remote fields, when building the object, then generate list of remote fields\"\n        }\n      },\n      {\n        \"id\": \"EMPTY-MAP\",\n        \"criterion\": 3,\n        \"intent\": \"preserve\",\n        \"before\": \"pass\",\n        \"after\": \"pass\",\n        \"source\": \"baselineCapture\",\n        \"test\": {\n          \"target\": 0,\n          \"className\": \"org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest\",\n          \"name\": \"given an empty list of remote fields, when building the object, then generate empty list of remote fields\"\n        }\n      }\n    ],\n    \"inventory\": {\n      \"mode\": \"focusedBaseline\",\n      \"existingSkips\": \"reject\",\n      \"emptyBaseline\": \"reject\"\n    },\n    \"scope\": {\n      \"version\": 2,\n      \"mode\": \"affected-tests\",\n      \"variants\": \"all\",\n      \"maxManualRetries\": 1\n    }\n  },\n  \"recovery\": {\n    \"version\": 1,\n    \"scope\": \"baseline\",\n    \"maxEnvironmentRetries\": 1,\n    \"maxManualRetries\": 1,\n    \"maxElapsedMs\": 600000,\n    \"initialDelayMs\": 2000,\n    \"maxDelayMs\": 30000,\n    \"maxSameFailureRetries\": 1\n  },\n  \"execution\": {\n    \"version\": 1,\n    \"maxRunMs\": 1800000,\n    \"maxStageMs\": 900000,\n    \"terminationGraceMs\": 10000\n  },\n  \"stageRecovery\": {\n    \"version\": 1,\n    \"maxEnvironmentRetries\": 1,\n    \"maxElapsedMs\": 600000,\n    \"initialDelayMs\": 2000,\n    \"maxDelayMs\": 30000,\n    \"maxSameFailureRetries\": 1\n  },\n  \"continuity\": {\n    \"version\": 1,\n    \"isolatedAutoIntegration\": false,\n    \"planningRefresh\": \"reject\",\n    \"planningInputs\": [\n      \"libs/processors/src/main/java/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilder.kt\",\n      \"libs/processors/src/test/kotlin/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilderTest.kt\",\n      \"libs/processors/build.gradle\"\n    ]\n  }\n}\n",
+      "plan": "# TASK-DEFAULTSORT-20261022 — Sort generated remoteFieldConfigDefaults entries by key\n\n## Task\n\nChange `RemoteFieldConfigDefaultsBuilder.getContent()` so the generated `remoteFieldConfigDefaults` entries are emitted in ascending natural String order of their keys, independent of the input map insertion order, while preserving every value, the existing output format and the empty-map output.\n\n## Current observable behavior\n\n`libs/processors/src/main/java/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilder.kt` iterates `defaults.keys` with `forEachIndexed` and appends, per key, a newline followed by `\"key\" to \"value\"`, adding a comma when `index < defaults.keys.size - 1`. It then appends a final newline and uses the built text as the `mapOf(...)` initializer. Because `defaults.keys` keeps the caller's insertion order and the caller (`RemoteConfigProcessor.generateRemoteFieldsConfigDefaults`) builds the map from KSP symbol visitation order, the generated entry order is not stable.\n\nExisting committed tests in `libs/processors/src/test/kotlin/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilderTest.kt` pin the exact KotlinPoet output for a two-entry map (keyA, keyB) and for an empty map.\n\n## Desired observable behavior\n\nFor the same input data, generated entries appear sorted by key using Kotlin `String.compareTo` (`defaults.keys.sorted()`): `keyC, keyA, keyB` input emits `keyA`, `keyB`, `keyC`, each with its own value. No other byte of the generated FileSpec text changes, and an empty map still produces `mapOf(` newline `)`.\n\n## Acceptance criteria\n\n1. Input `mapOf(\"keyC\" to \"valueC\", \"keyA\" to \"valueA\", \"keyB\" to \"valueB\")` produces entries in the order `\"keyA\" to \"valueA\", \"keyB\" to \"valueB\", \"keyC\" to \"valueC\"`.\n2. The existing two-entry test keeps matching exactly: identical imports, indentation, separators and trailing newline for `keyA`, `keyB`.\n3. The existing empty-map test keeps matching exactly.\n\n## Files\n\nModify exactly:\n\n- `libs/processors/src/main/java/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilder.kt`\n- `libs/processors/src/test/kotlin/org/wordpress/android/processor/RemoteFieldConfigDefaultsBuilderTest.kt`\n\nMaximum changed files: 2. No new files.\n\n## Implementation sequence\n\n### Step 1 — Add the failing regression test\n\nAppend to `RemoteFieldConfigDefaultsBuilderTest` a test using the same assertions style as the existing tests:\n\n```kotlin\n@Test\nfun `given keys out of insertion order, when building the object, then generate entries sorted by key ascending`() {\n    // given\n    val defaults = mapOf(\n        \"keyC\" to \"valueC\",\n        \"keyA\" to \"valueA\",\n        \"keyB\" to \"valueB\"\n    )\n\n    // when\n    val sut = RemoteFieldConfigDefaultsBuilder(defaults)\n\n    // then\n    assertEquals(\n        \"\"\"\n        // Automatically generated file. DO NOT MODIFY\n        package org.wordpress.android.util.config\n\n        import kotlin.Any\n        import kotlin.String\n        import kotlin.collections.Map\n\n        public object RemoteFieldConfigDefaults {\n            public val remoteFieldConfigDefaults: Map<String, Any> = mapOf(\n                    \"keyA\" to \"valueA\",\n                    \"keyB\" to \"valueB\",\n                    \"keyC\" to \"valueC\"\n                    )\n        }\n\n    \"\"\".trimIndent(), sut.getContent().toString()\n    )\n}\n```\n\nExpected-value derivation (independent of the production implementation): sorting `keyC, keyA, keyB` under natural String comparison yields `keyA, keyB, keyC`; values stay bound to their keys, and the surrounding text is the file format already pinned by the existing passing test. `mapOf` with three entries yields a LinkedHashMap preserving insertion order, which is why the current implementation would emit `keyC` first.\n\n### Step 2 — Verify RED\n\nRun the configured focused task from the build root:\n\n`./gradlew :libs:processors:test --tests org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest`\n\nExpected RED: the new test fails in `assertEquals` because the actual initializer starts with `\"keyC\" to \"valueC\"` while the expected text starts with `\"keyA\" to \"valueA\"`. A compilation error, unresolved reference or test-discovery error is not acceptable RED evidence. The two pre-existing tests must still pass in this run.\n\n### Step 3 — Minimal implementation\n\nIn `getContent()`, replace\n\n```kotlin\ndefaults.keys.forEachIndexed { index, key ->\n```\n\nwith\n\n```kotlin\ndefaults.keys.sorted().forEachIndexed { index, key ->\n```\n\nEverything else (string building, comma condition, trailing newline, KotlinPoet `PropertySpec`, `FileSpec` builder, comments and indentation) stays byte-identical. `sorted()` returns a new list and does not mutate the input map.\n\n### Step 4 — Verify GREEN\n\nRe-run the same focused command. All three tests in `RemoteFieldConfigDefaultsBuilderTest` must pass, including `given a list of remote fields, ...` and `given an empty list of remote fields, ...`.\n\n### Step 5 — Quality gate\n\nThe executor runs the approved verification scope, `:libs:processors:assemble`, and independent Review at the sealed candidate. Only the two allowed files may change; `getContent(): FileSpec`, generated type/property names and output format stay unchanged.\n\n## Verification\n\n- Focused test: `:libs:processors:test`, filter `org.wordpress.android.processor.RemoteFieldConfigDefaultsBuilderTest`.\n- Assemble: `:libs:processors:assemble`.\n- Scope: `verification.scope` version 2, `affected-tests`, variants `all` (this module is a JVM library with no Debug variant), `maxManualRetries: 1`.\n- Baseline inventory: `focusedBaseline`; existing skips `reject`; empty baseline `reject` (the two pre-existing tests are in scope).\n- Device tests: none required; `:libs:processors` has no androidTest or connected tasks.\n- Dependency impact: `RemoteConfigProcessor` calls the builder unchanged; only emitted ordering changes. No other module's API changes.\n\n## Boundaries and non-goals\n\nNo custom sorting, no case folding, no locale-aware collation, no numeric ordering. No edits to `RemoteConfigProcessor.kt`, other builders, build files, dependencies or automation infrastructure. No change to runtime map semantics: the generated map still contains the same keys and values.\n\n## Residual risk\n\nGenerated `RemoteFieldConfigDefaults.kt` text changes ordering for real annotation inputs, so generated sources will differ from previous builds; content-equivalence at runtime is unchanged because both the key set and values are identical. `String.compareTo` is deterministic across JVMs and locales, so build output is reproducible.\n",
+      "contractSha256": "c888eb79aa9ea4260a8035a28812010ccf2be749261ab37f01119016018954a3",
+      "planSha256": "a5da221d3534053fecd4cefb82d860fd7e3274bca82535a7fc3bdbda5b35b2f6",
+      "planningHead": "0e0124d1cfba308a52e3d43ff60b71e7680f56c1",
+      "targetBranch": "feature-0602-cases-opencode-test",
+      "sourceRoot": "/Users/zhanglong/files/program/wordpresslocal/WordPress",
+      "workspaceStrategy": "inPlaceExclusive",
+      "commitPolicy": "autoCommit",
+      "notBefore": null,
+      "dependsOn": [],
+      "priority": 0,
+      "createdAt": "2026-10-22T09:36:41.525Z",
+      "digest": "bc0c11d491bdebef2b9f7d6bc47ae8379c23787bbb71b23ae183be8a104c26b8"
+    }
+  ],
+  "items": [],
+  "active": null,
+  "runs": [],
+  "notifications": []
+}

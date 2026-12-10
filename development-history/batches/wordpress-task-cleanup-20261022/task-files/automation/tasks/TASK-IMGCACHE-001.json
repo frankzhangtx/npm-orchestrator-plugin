@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 7,
+  "id": "TASK-IMGCACHE-001",
+  "title": "Image editor cache cleanup preserves direct subdirectories",
+  "designApproved": true,
+  "planPath": "docs/plans/TASK-IMGCACHE-001.md",
+  "ambiguityPolicy": "BLOCKED",
+  "maxFixLoops": 1,
+  "maxChangedFiles": 2,
+  "allowedPaths": [
+    "WordPress/src/main/java/org/wordpress/android/ui/posts/editor/ImageEditorFileUtils.kt",
+    "WordPress/src/test/java/org/wordpress/android/ui/posts/editor/ImageEditorFileUtilsTest.kt"
+  ],
+  "forbiddenPaths": [
+    ".automation-worktree-allowlist",
+    ".opencode/**",
+    ".automation-plugin/**",
+    "automation/**",
+    "scripts/automation/**",
+    "opencode.json",
+    "opencode.jsonc",
+    "AGENTS.md",
+    "gradle/**",
+    "gradlew",
+    "gradlew.bat",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "build.gradle",
+    "build.gradle.kts",
+    "**/build.gradle",
+    "**/build.gradle.kts",
+    "WordPress/build.gradle",
+    "libs/analytics/build.gradle",
+    "libs/annotations/build.gradle",
+    "libs/editor/build.gradle",
+    "libs/fluxc/build.gradle",
+    "libs/fluxc-annotations/build.gradle",
+    "libs/fluxc-processor/build.gradle",
+    "libs/image-editor/build.gradle",
+    "libs/mocks/build.gradle",
+    "libs/networking/build.gradle",
+    "libs/posttypes/build.gradle",
+    "libs/processors/build.gradle",
+    "docs/plans/TASK-IMGCACHE-001.md",
+    "WordPress/src/main/java/org/wordpress/android/ui/posts/editor/ImageEditorInitializer.kt",
+    "libs/image-editor/**"
+  ],
+  "allowedWorkflowSkills": [
+    "android-orchestrator-test-driven-development",
+    "android-orchestrator-systematic-debugging",
+    "android-orchestrator-verification-before-completion"
+  ],
+  "acceptanceCriteria": [
+    "指定目录中已过期的直接普通文件仍会被删除，过期判定保持 ageMS >= duration。",
+    "指定目录中未过期的直接普通文件仍会被保留。",
+    "指定目录中的所有直接子目录均保留：过期的空子目录、过期的非空子目录、子目录内的过期文件与嵌套子目录都不得被删除或遍历。"
+  ],
+  "nonGoals": [
+    "不修改 deleteFilesOlderThanDurationFromDirectory 的公开签名。",
+    "不修改 ImageEditorInitializer.kt、ONE_WEEK 时长或缓存目录路径。",
+    "不修改过期判定公式、时间来源、>= 边界语义或目录不存在时的 no-op 行为。",
+    "不新增递归清理，不删除任何子目录，不改变子目录内容。",
+    "不修改其他图片编辑源码、依赖、Gradle 或构建配置、自动化基础设施或文档。",
+    "不新增设备或仪器化测试，不推送远程。"
+  ],
+  "targetTests": [
+    {
+      "gradleTask": ":WordPress:testWordpressDebugUnitTest",
+      "filter": "org.wordpress.android.ui.posts.editor.ImageEditorFileUtilsTest"
+    }
+  ],
+  "deviceTestsRequired": false,
+  "testPolicy": "required",
+  "testPolicyReason": "A filesystem cleanup behavior change requires a focused JVM test proving old direct subdirectories survive while the existing expired and fresh file rules remain unchanged.",
+  "verification": {
+    "version": 2,
+    "maxPreparationFixes": 1,
+    "cases": [
+      {
+        "id": "EXPIRED-FILE-DELETED",
+        "criterion": 1,
+        "intent": "preserve",
+        "before": "pass",
+        "after": "pass",
+        "source": "baselineCapture",
+        "test": {
+          "target": 0,
+          "className": "org.wordpress.android.ui.posts.editor.ImageEditorFileUtilsTest",
+          "name": "if file inside directory is modified on or after given duration, it is deleted"
+        }
+      },
+      {
+        "id": "FRESH-FILE-PRESERVED",
+        "criterion": 2,
+        "intent": "preserve",
+        "before": "pass",
+        "after": "pass",
+        "source": "baselineCapture",
+        "test": {
+          "target": 0,
+          "className": "org.wordpress.android.ui.posts.editor.ImageEditorFileUtilsTest",
+          "name": "if file inside directory is modified within given duration, it is not deleted"
+        }
+      },
+      {
+        "id": "SUBDIRECTORIES-PRESERVED",
+        "criterion": 3,
+        "intent": "change",
+        "before": "fail",
+        "after": "pass",
+        "source": "userRequirement",
+        "test": {
+          "target": 0,
+          "className": "org.wordpress.android.ui.posts.editor.ImageEditorFileUtilsTest",
+          "name": "if directory contains subdirectories, they are preserved without recursive cleanup"
+        },
+        "expectedFailure": {
+          "type": "java.lang.AssertionError",
+          "origin": {
+            "className": "org.wordpress.android.ui.posts.editor.ImageEditorFileUtilsTest",
+            "methodName": "if directory contains subdirectories, they are preserved without recursive cleanup"
+          }
+        }
+      }
+    ],
+    "inventory": {
+      "mode": "focusedBaseline",
+      "existingSkips": "reject",
+      "emptyBaseline": "reject"
+    },
+    "scope": {
+      "version": 1,
+      "mode": "affected",
+      "variants": "debug",
+      "maxManualRetries": 1
+    }
+  },
+  "recovery": {
+    "version": 1,
+    "scope": "baseline",
+    "maxEnvironmentRetries": 2,
+    "maxManualRetries": 1,
+    "maxSameFailureRetries": 2,
+    "maxElapsedMs": 1800000,
+    "initialDelayMs": 2000,
+    "maxDelayMs": 30000
+  },
+  "execution": {
+    "version": 1,
+    "maxRunMs": 7200000,
+    "maxStageMs": 3600000,
+    "terminationGraceMs": 10000
+  },
+  "stageRecovery": {
+    "version": 1,
+    "maxEnvironmentRetries": 2,
+    "maxSameFailureRetries": 2,
+    "maxElapsedMs": 1800000,
+    "initialDelayMs": 2000,
+    "maxDelayMs": 30000
+  }
+}

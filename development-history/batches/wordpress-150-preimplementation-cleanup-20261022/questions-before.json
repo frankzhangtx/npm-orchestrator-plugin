@@ -1,0 +1,26 @@
+[
+  {
+    "id": "que_162ff7792001kCGaUYp21R8uyG",
+    "sessionID": "ses_e9d0db847fferNcaUONyecN39j",
+    "questions": [
+      {
+        "question": "是否批准修订方案：对同一两文件键排序行为，将 verification.scope.variants 从 all 收窄为 debug，同时保留因 :WordPress 依赖 :libs:processors 而必需的 WordPress Debug 单测与 Debug 构建、独立 Review，inventory 保持 focusedBaseline/reject/reject，工作区 inPlaceExclusive + 提交 autoCommit，且保留旧 v1 草案不入队？",
+        "header": "方案确认",
+        "options": [
+          {
+            "label": "批准方案，生成计划和任务合同。",
+            "description": "封存 v2 草案：同一两文件行为，scope variants 改为 debug；保留 WordPress Debug 单测与 Debug 构建、独立 Review，emptyBaseline 仍为 reject；封存后展示真实验证预览再请求合同确认。"
+          },
+          {
+            "label": "调整方案。",
+            "description": "对变体、范围、计时口径或策略提出修改，暂不封存新版本。"
+          }
+        ]
+      }
+    ],
+    "tool": {
+      "messageID": "msg_162ff4949001wcInt42fxiM4N4",
+      "callID": "call_00_dm3eXmHfyX2BdMavZ0L42516"
+    }
+  }
+]

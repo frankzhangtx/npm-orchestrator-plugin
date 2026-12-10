@@ -1,0 +1,13 @@
+{
+  "version": "1.5.0",
+  "sourceHead": "2d285f543417d1ac129654b7de791fce15cf049e",
+  "implementationCommit": "cd215a523478560ffc4142e813380da87fad3473",
+  "tarball": "frankzhang2026-opencode-android-orchestrator-1.5.0.tgz",
+  "sha256": "5c81f761d907756ffe7aab7c3632fa580db14d702fc2e5e16aadc1ab3bf7431b",
+  "sha512": "f5abbfcdf374d39483b4c153d25867a179e39df49e85716680f32614ea1f48a56df58309c0a90ff044744f10b3445b4ead530b9e61f6b12b2ba25bb16494bec6",
+  "npmIntegrity": "sha512-9au/zfN005SDtMFT0lhnoXnjnfSehXFmgPMmFOofSKVt9YMJwKkP8ER0TxCzRFtOrVMLnmH2sSsroluxZJS+xg==",
+  "packFileCount": 295,
+  "allPackedBytesMatchSource": true,
+  "published": false,
+  "pushed": false
+}

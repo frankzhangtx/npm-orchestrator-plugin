@@ -1,0 +1,1038 @@
+{
+  "status": "upgraded",
+  "targetDirectory": "/Users/zhanglong/files/program/wordpresslocal/WordPress",
+  "moduleScope": "all",
+  "primaryModule": ":WordPress",
+  "fromVersion": "1.3.6",
+  "toVersion": "1.4.0",
+  "manifestPath": "/Users/zhanglong/files/program/wordpresslocal/WordPress/.automation-plugin/manifest.json",
+  "backupDirectory": "/Users/zhanglong/files/program/wordpresslocal/WordPress/.automation-plugin/backups/upgrade-20261022075433048-b788eff7-c899-49d5-a919-512990b2bad4",
+  "recoveryDirectory": "/Users/zhanglong/files/program/wordpresslocal/WordPress/.automation-plugin/upgrades/upgrade-20261022075433048-b788eff7-c899-49d5-a919-512990b2bad4",
+  "historyPath": "/Users/zhanglong/files/program/wordpresslocal/WordPress/.automation-plugin/history/upgrade-20261022075433048-b788eff7-c899-49d5-a919-512990b2bad4.upgraded.json",
+  "managedFileCount": 58,
+  "writtenFileCount": 12,
+  "reusedFileCount": 46,
+  "restoredOrRemovedFileCount": 0,
+  "cleanupWarnings": [],
+  "commitMessagePrefixPath": "/Users/zhanglong/files/program/wordpresslocal/WordPress/automation/automation-commit-prefix",
+  "commitMessagePrefixStatus": "existing-configured",
+  "manifest": {
+    "schemaVersion": 1,
+    "package": {
+      "name": "@frankzhang2026/opencode-android-orchestrator",
+      "version": "1.4.0"
+    },
+    "installation": {
+      "id": "upgrade-20261022075433048-b788eff7-c899-49d5-a919-512990b2bad4",
+      "state": "installed",
+      "preparedAt": "2026-10-22T07:54:33.048Z",
+      "installedAt": "2026-10-22T07:54:33.048Z",
+      "rolledBackAt": null
+    },
+    "backupDirectory": ".automation-plugin/backups/upgrade-20261022075433048-b788eff7-c899-49d5-a919-512990b2bad4",
+    "files": [
+      {
+        "path": ".opencode/agents/scheduled-coder.md",
+        "source": "templates/.opencode/agents/scheduled-coder.md",
+        "strategy": "copy",
+        "sha256": "a4e21132fad70837019caf39b76d4a522aa51018da46bf65fada88195ab1a11d",
+        "size": 5401,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/agents/scheduled-planner.md",
+        "source": "templates/.opencode/agents/scheduled-planner.md",
+        "strategy": "copy",
+        "sha256": "ea3bc6d2e37c6393b0e9bc026974391255104cd372778be69dc37d0a9bd14f7f",
+        "size": 13947,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/agents/scheduled-reviewer.md",
+        "source": "templates/.opencode/agents/scheduled-reviewer.md",
+        "strategy": "copy",
+        "sha256": "47f3f83eab2d7d96b483f34f90fbd2847f9d5d67c4b9d382f5273ea740a3f7ca",
+        "size": 2538,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/commands/abort-task.md",
+        "source": "templates/.opencode/commands/abort-task.md",
+        "strategy": "copy",
+        "sha256": "d35ebe358916280e151fad06de290be02b35785472396bc8d46a4af29b0ce1f7",
+        "size": 568,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/commands/acceptance.md",
+        "source": "templates/.opencode/commands/acceptance.md",
+        "strategy": "copy",
+        "sha256": "b910108e63244eaa9dfcfe859ea7e8127ff21e808eb9fbed4fc439db2add573f",
+        "size": 572,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/commands/change.md",
+        "source": "templates/.opencode/commands/change.md",
+        "strategy": "copy",
+        "sha256": "ddbcab57d501f10dcd3dc2bb174f7ac51974b9d2dd50d42d49cb8035047dec49",
+        "size": 3398,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/commands/resume-review.md",
+        "source": "templates/.opencode/commands/resume-review.md",
+        "strategy": "copy",
+        "sha256": "f2b9cd32bbcd545e26dd2510640b243b1af7977fd3a617093c722624d7342e14",
+        "size": 579,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/commands/resume-task.md",
+        "source": "templates/.opencode/commands/resume-task.md",
+        "strategy": "copy",
+        "sha256": "9f32fb95b13081ea18a5af4e07ec97a595b6b56292ef282fb3c9231554d41a7b",
+        "size": 575,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/skills/scheduled-quality-coder/SKILL.md",
+        "source": "templates/.opencode/skills/scheduled-quality-coder/SKILL.md",
+        "strategy": "copy",
+        "sha256": "24afbeb3f787988343ba31c41b912221bfcdc93abc789df8baee6866d273332d",
+        "size": 7300,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/skills/scheduled-quality-orchestrator/SKILL.md",
+        "source": "templates/.opencode/skills/scheduled-quality-orchestrator/SKILL.md",
+        "strategy": "copy",
+        "sha256": "328c9999bf8d6b37a20f14db6e7ec4eb9276f111ba8b45d6e783a4ddcc008555",
+        "size": 10237,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": ".opencode/skills/scheduled-quality-reviewer/SKILL.md",
+        "source": "templates/.opencode/skills/scheduled-quality-reviewer/SKILL.md",
+        "strategy": "copy",
+        "sha256": "cde6c26146160cebb95524afaccd37bb3b17e27a7de79f4ce6aa651bfe2e6b25",
+        "size": 5296,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "AGENTS.md",
+        "source": "generated/agents-managed-block-merge",
+        "strategy": "merge",
+        "sha256": "0f450d14d028f5f641394f8d54e97700da08abdfed07a314c03cd6555566ee14",
+        "size": 2693,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/config.json",
+        "source": "generated/adaptive-automation-config",
+        "strategy": "generate",
+        "sha256": "59410aa974504c1fbcec2f14a6324fb14b6bb40bcad13bf67d8b27774f578d1f",
+        "size": 177138,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        },
+        "queuePolicySha256": "416a5f3954d2acb0175660985cf1335e91651151b6b758a17e2cf28917a369ee"
+      },
+      {
+        "path": "automation/config.schema.json",
+        "source": "templates/automation/config.schema.json",
+        "strategy": "copy",
+        "sha256": "f18a41d8d5d15ce7c2a388d4774146c64a829389957451a325b67676d5f39afb",
+        "size": 14212,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/task-contract.schema.json",
+        "source": "templates/automation/task-contract.schema.json",
+        "strategy": "copy",
+        "sha256": "bf9a63936173e18cc58d9867cbaa28f1661005efd42a923fb66729d140815ecc",
+        "size": 19258,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/tasks/TASK-TEMPLATE.json.example",
+        "source": "generated/adaptive-task-contract-example",
+        "strategy": "generate",
+        "sha256": "b876ab0463cd8ef6d07fe099a073914c581fbed413c1afd5e7caab40354b881d",
+        "size": 26827,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/collect.init.gradle",
+        "source": "templates/automation/verification/collect.init.gradle",
+        "strategy": "copy",
+        "sha256": "9c3d9095876c26f65537fdae4a6cf52d9226f28b9a4c61cb2b91ada65e70a743",
+        "size": 6932,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/contract.cjs",
+        "source": "templates/automation/verification/contract.cjs",
+        "strategy": "copy",
+        "sha256": "ba364cf49dc2dad76c08449bb9a108f27b365637d3c3840a0f6d8687e1fa88c6",
+        "size": 13175,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/inventory.cjs",
+        "source": "templates/automation/verification/inventory.cjs",
+        "strategy": "copy",
+        "sha256": "b4993ea9e92e6e63fbeb15458948e5638c933e76bd7d10f55a19e7090507cdbb",
+        "size": 42879,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/project.cjs",
+        "source": "templates/automation/verification/project.cjs",
+        "strategy": "copy",
+        "sha256": "bf364ec6509171ca70b0e0f0df26a8c3667545ddac6e5be5e86dd43cb5c10ab6",
+        "size": 23285,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/recovery.cjs",
+        "source": "templates/automation/verification/recovery.cjs",
+        "strategy": "copy",
+        "sha256": "8ebafe36a911a9f0f89be9e1698a6d73249e3e5e385dc6c87de02646b0c2ed3a",
+        "size": 47974,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/runtime.init.gradle",
+        "source": "templates/automation/verification/runtime.init.gradle",
+        "strategy": "copy",
+        "sha256": "3d3645fdc4197ba5f1c7d04f0d475cca8242a258759f01a24dfd6c0757b1e4f8",
+        "size": 3264,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/selected-tests.cjs",
+        "source": "templates/automation/verification/selected-tests.cjs",
+        "strategy": "copy",
+        "sha256": "6a28a66582f00d6687d342c55dbbe3594bbd9e5259a882615fef213f0a6c1b1c",
+        "size": 8528,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/status.cjs",
+        "source": "templates/automation/verification/status.cjs",
+        "strategy": "copy",
+        "sha256": "996cd42c47b94e1ab8d1ac0de855649904ab4348b8ca16cca94f7ee1bf8e65fb",
+        "size": 6621,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/test-selection.cjs",
+        "source": "templates/automation/verification/test-selection.cjs",
+        "strategy": "copy",
+        "sha256": "a44d49770d4f4d9249b39a6ac19aa3b00857e0bd3361549803eee85ab082b305",
+        "size": 9938,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/verification-reuse.cjs",
+        "source": "templates/automation/verification/verification-reuse.cjs",
+        "strategy": "copy",
+        "sha256": "07d3bfd24b80ac69c942930d827f3068a1711bfa11a78d4d0860272c433efe4b",
+        "size": 309,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "automation/verification/worktree.cjs",
+        "source": "templates/automation/verification/worktree.cjs",
+        "strategy": "copy",
+        "sha256": "2ad71c57580ca2fd97f0abdcc87e80f3081fefbd293f3379fabc699587b3ed8c",
+        "size": 1992,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "docs/plans/README.md",
+        "source": "templates/docs/plans/README.md",
+        "strategy": "copy",
+        "sha256": "12620e9cc841353b17880d5cbde6362f8c0522175a430153d7004465833730e1",
+        "size": 1116,
+        "mode": 420,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "opencode.json",
+        "source": "generated/opencode-config-merge",
+        "strategy": "merge",
+        "sha256": "c897983386e64508e00965d8dcb9adccc2df0cee713c35aee17dd967c6eebb7b",
+        "size": 181,
+        "mode": 420,
+        "previous": {
+          "existed": true,
+          "sha256": "c8d1ee3edf120666cbe17711bd5c9a991902fc5efafdeb40a9366cdd81502277",
+          "size": 104,
+          "mode": 420,
+          "backupPath": ".automation-plugin/backups/upgrade-20261022075433048-b788eff7-c899-49d5-a919-512990b2bad4/opencode.json"
+        }
+      },
+      {
+        "path": "scripts/automation/abort-task.sh",
+        "source": "templates/scripts/automation/abort-task.sh",
+        "strategy": "copy",
+        "sha256": "6c4ba86055d79887ad70fb7ca5d45ea7eaed57ac2527a30ea09541a9fe761ece",
+        "size": 8326,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/accept-and-integrate.sh",
+        "source": "templates/scripts/automation/accept-and-integrate.sh",
+        "strategy": "copy",
+        "sha256": "83d5a9af844ce3a9316a9f8d8bd3ef8f1fe7fa597545ac5a6aa581ec1bacc669",
+        "size": 14721,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/acceptance-report.sh",
+        "source": "templates/scripts/automation/acceptance-report.sh",
+        "strategy": "copy",
+        "sha256": "5589cfc57a3a314e4212e34ddce23b94ae718a8dc579ce590e8e905bbb4c84cb",
+        "size": 9250,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/approve-and-run.sh",
+        "source": "templates/scripts/automation/approve-and-run.sh",
+        "strategy": "copy",
+        "sha256": "15443e2de6d0c7ead0c32932807534f329a56a4a58936c2649cd0998c1d916bb",
+        "size": 8717,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/begin-review.sh",
+        "source": "templates/scripts/automation/begin-review.sh",
+        "strategy": "copy",
+        "sha256": "ff5e276940621086399f537ce061a8de8ae05d213fe90ed8eaadb0045f86419a",
+        "size": 873,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/block-task.sh",
+        "source": "templates/scripts/automation/block-task.sh",
+        "strategy": "copy",
+        "sha256": "715814e3bdbeaae54fdd07489f01212f9a8d406943af1df8e795e57eef19c3a8",
+        "size": 696,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/claim-task.sh",
+        "source": "templates/scripts/automation/claim-task.sh",
+        "strategy": "copy",
+        "sha256": "baa051bc581e79b49919b808eca341e2bf3e137c14b29f2813caccec51f54bbc",
+        "size": 5375,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/integration-scope-gate.sh",
+        "source": "templates/scripts/automation/integration-scope-gate.sh",
+        "strategy": "copy",
+        "sha256": "e7d29d4465ff62b5a755f276322a5c42bf9c6698318ee7dcbeff2dc99054f398",
+        "size": 4652,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/lib.sh",
+        "source": "templates/scripts/automation/lib.sh",
+        "strategy": "copy",
+        "sha256": "a0fbed2cff533f998d28a8a23adcfa45c4569fca48ac023ed1566d98ebaf92b6",
+        "size": 59668,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/orchestrate-task.sh",
+        "source": "templates/scripts/automation/orchestrate-task.sh",
+        "strategy": "copy",
+        "sha256": "5fd14c8f2a97e96a99b1d4ac776dc457dd1dc27519b0d84d7f7adae662b726ee",
+        "size": 7515,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/preflight.sh",
+        "source": "templates/scripts/automation/preflight.sh",
+        "strategy": "copy",
+        "sha256": "ecdac14b3cca8621f047a3676f3d9f4073c1585690a15a60e4737bd119da2caf",
+        "size": 11859,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/prepare-contract-review.sh",
+        "source": "templates/scripts/automation/prepare-contract-review.sh",
+        "strategy": "copy",
+        "sha256": "57036ecd3ca8ee205a8d5b81e2569d84b9567276ba7cb9571b89db54b8b55d74",
+        "size": 4264,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/quality-gate.sh",
+        "source": "templates/scripts/automation/quality-gate.sh",
+        "strategy": "copy",
+        "sha256": "ea6f626cb73869d0958e7ab4545970ac2f227c8976bfcd5996074a6a56145662",
+        "size": 3738,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/queue-task.sh",
+        "source": "templates/scripts/automation/queue-task.sh",
+        "strategy": "copy",
+        "sha256": "25ddd03d9a02291c945cade4c425d25647a9474a0a91b0de3c651c808e71c341",
+        "size": 1322,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/record-red.sh",
+        "source": "templates/scripts/automation/record-red.sh",
+        "strategy": "copy",
+        "sha256": "c440e7dc22604f3202c8848d0b0de097447bd4206d1c747d8b622c0b80040f77",
+        "size": 11175,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/resume-review-fix.sh",
+        "source": "templates/scripts/automation/resume-review-fix.sh",
+        "strategy": "copy",
+        "sha256": "185c328f950c0c285d6a96968d82989b5991f282b2e102e284cb64981430bdd9",
+        "size": 1545,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/resume-review.sh",
+        "source": "templates/scripts/automation/resume-review.sh",
+        "strategy": "copy",
+        "sha256": "fcec8c1afd22af2b967960aeeb792e23a8ddced8e8aaa945b5db5afbe148b96c",
+        "size": 5725,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/resume-task.sh",
+        "source": "templates/scripts/automation/resume-task.sh",
+        "strategy": "copy",
+        "sha256": "1f1ea091aad111333edfabe57323d0439100f3fb4d19fa41c1af4ee81e8aa26f",
+        "size": 6700,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/scope-gate.sh",
+        "source": "templates/scripts/automation/scope-gate.sh",
+        "strategy": "copy",
+        "sha256": "d9e2a48c9ee7f5b2b70da34ab046a97daa8f832b891084d28688d56c68cfc368",
+        "size": 5197,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/select-task.sh",
+        "source": "templates/scripts/automation/select-task.sh",
+        "strategy": "copy",
+        "sha256": "9e6726efe0035734c77c66426b2c778bbf7f069b3e1d73b57b01db43516731c2",
+        "size": 1062,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/shadow-run.sh",
+        "source": "templates/scripts/automation/shadow-run.sh",
+        "strategy": "copy",
+        "sha256": "6810d5d1425d0f7c52e8a8b667539171945fdbbef864609324a557201c6b7d4b",
+        "size": 1012,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/show-acceptance-review.sh",
+        "source": "templates/scripts/automation/show-acceptance-review.sh",
+        "strategy": "copy",
+        "sha256": "217ab977e2d993a6a9356825e9b94a13373864b7d9365552ece6667ea6b46b96",
+        "size": 7665,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/status.sh",
+        "source": "templates/scripts/automation/status.sh",
+        "strategy": "copy",
+        "sha256": "5cface48d778461ea7ad70054dd9579969bfb4001a3543cf2ac4eefa30ffd4a6",
+        "size": 4237,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/submit-review.sh",
+        "source": "templates/scripts/automation/submit-review.sh",
+        "strategy": "copy",
+        "sha256": "de8ef1d61973c62b8f23877c4004d647a772ce294cce7724284d0e1c811949e4",
+        "size": 4159,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/tests/run-tests.sh",
+        "source": "templates/scripts/automation/tests/run-tests.sh",
+        "strategy": "copy",
+        "sha256": "7e473cc551beb901b936ebd940eb4ef88fed2af4e9060e95eff244ac481d8a94",
+        "size": 64160,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/transition-state.sh",
+        "source": "templates/scripts/automation/transition-state.sh",
+        "strategy": "copy",
+        "sha256": "294d5d0e1c217d9efe3bf48d6f4d0eca1abec7a2216b27ec41da479766b5f7b7",
+        "size": 531,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/validate-contract.sh",
+        "source": "templates/scripts/automation/validate-contract.sh",
+        "strategy": "copy",
+        "sha256": "4726b895672a797bebf7204c5a56a7230e25b645175592b9a7bf41e2d00bea39",
+        "size": 8274,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/verify-integration.sh",
+        "source": "templates/scripts/automation/verify-integration.sh",
+        "strategy": "copy",
+        "sha256": "bac5b302d84fae2167c82558fce3dffefd887a682b803d3bb4d6cebbd9bd6e92",
+        "size": 1545,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      },
+      {
+        "path": "scripts/automation/verify-task.sh",
+        "source": "templates/scripts/automation/verify-task.sh",
+        "strategy": "copy",
+        "sha256": "bcc2b56ea9971466bc14d4c6c095cbbbd138a5f2c7006d27ef21dae73d70ed8a",
+        "size": 3693,
+        "mode": 493,
+        "previous": {
+          "existed": false,
+          "sha256": null,
+          "size": null,
+          "mode": null,
+          "backupPath": null
+        }
+      }
+    ]
+  },
+  "doctor": {
+    "ok": true,
+    "checks": [
+      {
+        "id": "opencode-version",
+        "label": "OpenCode version",
+        "status": "pass",
+        "summary": "OpenCode 1.15.13 is certified.",
+        "details": [
+          "Detected executable: opencode"
+        ]
+      },
+      {
+        "id": "git-root",
+        "label": "Git root",
+        "status": "pass",
+        "summary": "Found /Users/zhanglong/files/program/wordpresslocal/WordPress.",
+        "details": []
+      },
+      {
+        "id": "android-project",
+        "label": "Android/Gradle project",
+        "status": "pass",
+        "summary": "Detected 12 Android module(s) using groovy DSL.",
+        "details": [
+          "Settings: /Users/zhanglong/files/program/wordpresslocal/WordPress/settings.gradle",
+          ":WordPress: application (/Users/zhanglong/files/program/wordpresslocal/WordPress/WordPress/build.gradle)",
+          ":libs:analytics: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/analytics/build.gradle)",
+          ":libs:annotations: jvm-library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/annotations/build.gradle)",
+          ":libs:editor: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/editor/build.gradle)",
+          ":libs:fluxc: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/fluxc/build.gradle)",
+          ":libs:fluxc-annotations: jvm-library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/fluxc-annotations/build.gradle)",
+          ":libs:fluxc-processor: jvm-library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/fluxc-processor/build.gradle)",
+          ":libs:image-editor: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/image-editor/build.gradle)",
+          ":libs:mocks: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/mocks/build.gradle)",
+          ":libs:networking: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/networking/build.gradle)",
+          ":libs:posttypes: library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/posttypes/build.gradle)",
+          ":libs:processors: jvm-library (/Users/zhanglong/files/program/wordpresslocal/WordPress/libs/processors/build.gradle)"
+        ]
+      },
+      {
+        "id": "gradle-wrapper",
+        "label": "Gradle Wrapper",
+        "status": "pass",
+        "summary": "gradlew and gradle-wrapper.properties are present.",
+        "details": [
+          "/Users/zhanglong/files/program/wordpresslocal/WordPress/gradlew"
+        ]
+      },
+      {
+        "id": "git-command",
+        "label": "Git command",
+        "status": "pass",
+        "summary": "git is available.",
+        "details": [
+          "git version 2.48.1"
+        ]
+      },
+      {
+        "id": "jq-command",
+        "label": "jq command",
+        "status": "pass",
+        "summary": "jq is available.",
+        "details": [
+          "jq-1.7.1-apple"
+        ]
+      },
+      {
+        "id": "rg-command",
+        "label": "ripgrep command",
+        "status": "pass",
+        "summary": "rg is available.",
+        "details": [
+          "ripgrep 15.2.0 (rev e89fff89ac)"
+        ]
+      },
+      {
+        "id": "shasum-command",
+        "label": "shasum command",
+        "status": "pass",
+        "summary": "shasum is available.",
+        "details": [
+          "6.02"
+        ]
+      },
+      {
+        "id": "java-command",
+        "label": "Java command",
+        "status": "pass",
+        "summary": "java is available.",
+        "details": [
+          "openjdk version \"21.0.11\" 2026-04-21"
+        ]
+      },
+      {
+        "id": "android-sdk",
+        "label": "Android SDK",
+        "status": "pass",
+        "summary": "Found Android SDK at /Users/zhanglong/Library/Android/sdk.",
+        "details": [
+          "Source: ANDROID_HOME"
+        ]
+      },
+      {
+        "id": "gradle-runtime",
+        "label": "Actual Gradle build JVM",
+        "status": "pass",
+        "summary": "Gradle 9.4.1 configures with Java 21.0.11.",
+        "details": [
+          "/usr/local/Cellar/openjdk@21/21.0.11/libexec/openjdk.jdk/Contents/Home"
+        ]
+      }
+    ]
+  },
+  "verification": {
+    "ok": true,
+    "checks": [
+      {
+        "id": "automation-tests",
+        "status": "pass",
+        "summary": "Automation transaction tests passed.",
+        "details": []
+      },
+      {
+        "id": "shadow-run",
+        "status": "pass",
+        "summary": "Read-only shadow run passed.",
+        "details": []
+      }
+    ]
+  }
+}
