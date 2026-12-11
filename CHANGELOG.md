@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.2 — bounded planning previews and draft continuation (unpublished)
+## 1.7.2 — bounded planning previews and draft continuation (2026-12-11)
 
 - Return session-bound, digest-checked paged resources for oversized preview and
   V10 preparation responses. Keep full diagnostics and contracts readable without

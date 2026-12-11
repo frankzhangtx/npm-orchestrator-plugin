@@ -1,0 +1,18 @@
+{
+  "status": "PUBLISHED_VERIFIED",
+  "verifiedAt": "2026-12-11T09:01:33.582844+00:00",
+  "package": "@frankzhang2026/opencode-android-orchestrator",
+  "version": "1.7.2",
+  "latest": "1.7.2",
+  "account": "frankzhang2026",
+  "sourceHead": "0c25e9596102af484ee14ef128abb915b94d6a6e",
+  "tarball": "https://registry.npmjs.org/@frankzhang2026/opencode-android-orchestrator/-/opencode-android-orchestrator-1.7.2.tgz",
+  "bytes": 663279,
+  "fileCount": 390,
+  "sha256": "0e4d120c924583d8f0687cb72bae7c59757947522cb5e83c1f51bac54a3d22cc",
+  "sha512": "a534a5b28529dbb3426ecaa03d7c5318e1456b72d0095eb2d346b92035927011979496d6a83ab7d01d3c1fc9828d5bac727fe2893d0bc6f3cffc97d01b338a6b",
+  "integrity": "sha512-pTSlsoUp27NCbsqgPXxTGOFFa3LQCV6y00a5IDWScBGXlJbWqDq30B08H8mCjVuscn/iiT0LxvPP/JfQGzOKaw==",
+  "registryBytesIdentical": true,
+  "npmPublishExitCode": 0,
+  "registryInitiallyAcceptedHttpStatus": 202
+}

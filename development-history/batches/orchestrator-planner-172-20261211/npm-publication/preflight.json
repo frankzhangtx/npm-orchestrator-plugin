@@ -1,0 +1,27 @@
+{
+  "checkedAt": "2026-12-11T08:54:37.745457+00:00",
+  "package": "@frankzhang2026/opencode-android-orchestrator",
+  "version": "1.7.2",
+  "registry": "https://registry.npmjs.org/",
+  "access": "public",
+  "tag": "latest",
+  "account": "frankzhang2026",
+  "sourceHead": "0c25e9596102af484ee14ef128abb915b94d6a6e",
+  "repositoryHead": "66cdae1f33bebd0c15061e9a412b4598acc01166",
+  "artifact": "/private/tmp/orchestrator-planner-evidence-20261211/final/frankzhang2026-opencode-android-orchestrator-1.7.2.tgz",
+  "sha256": "0e4d120c924583d8f0687cb72bae7c59757947522cb5e83c1f51bac54a3d22cc",
+  "sha1": "016b358e2091df9bef7e6c9dbe0a376d97747275",
+  "integrity": "sha512-pTSlsoUp27NCbsqgPXxTGOFFa3LQCV6y00a5IDWScBGXlJbWqDq30B08H8mCjVuscn/iiT0LxvPP/JfQGzOKaw==",
+  "dryRunPassed": true,
+  "finalAffectedTests": {
+    "passed": 75,
+    "failed": 0
+  },
+  "originalFullRun": {
+    "passed": 592,
+    "failed": 3,
+    "tests": 595
+  },
+  "originalFullRunDetails": "../report.md",
+  "publicationStatus": "awaiting-npm-browser-verification"
+}

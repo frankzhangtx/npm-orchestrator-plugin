@@ -1,0 +1,22 @@
+{
+  "recordedAt": "2026-12-11T08:55:15.951258+00:00",
+  "command": [
+    "npm",
+    "publish",
+    "<frozen-1.7.2-tarball>",
+    "--ignore-scripts",
+    "--access",
+    "public",
+    "--tag",
+    "latest",
+    "--registry=https://registry.npmjs.org/"
+  ],
+  "exitCode": 0,
+  "output": "+ @frankzhang2026/opencode-android-orchestrator@1.7.2",
+  "registryNotice": "Your package is being processed and may take a few minutes to become available.",
+  "status": "uploaded-processing",
+  "initialRegistryCheck": {
+    "version": "not-yet-visible",
+    "latest": "1.7.1"
+  }
+}

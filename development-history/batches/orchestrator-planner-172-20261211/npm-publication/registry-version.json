@@ -1,0 +1,20 @@
+{
+  "version": "1.7.2",
+  "dist": {
+    "shasum": "016b358e2091df9bef7e6c9dbe0a376d97747275",
+    "tarball": "https://registry.npmjs.org/@frankzhang2026/opencode-android-orchestrator/-/opencode-android-orchestrator-1.7.2.tgz",
+    "fileCount": 390,
+    "integrity": "sha512-pTSlsoUp27NCbsqgPXxTGOFFa3LQCV6y00a5IDWScBGXlJbWqDq30B08H8mCjVuscn/iiT0LxvPP/JfQGzOKaw==",
+    "signatures": [
+      {
+        "sig": "MEYCIQCeEBKkURCyBi8UEKVeMzNX7DfqwPzrUKct3nCGAmPS5AIhAKKKaZS/49UiyRrKkTFFHZ4Dvj3zTKRhZ0E0HaoCCqds",
+        "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+      },
+      {
+        "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+        "sig": "MEUCIBNhoZf7ubmLQQiTXGevGNw2PkP6pO5mg1OVtUuFbrNPAiEAjxII6TCllGOu2YpSyTXD7+RXgR2JciY/Id3ErSruhdA="
+      }
+    ],
+    "unpackedSize": 2965161
+  }
+}

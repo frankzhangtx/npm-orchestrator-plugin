@@ -33,7 +33,7 @@ installation changes require a fresh snapshot. Changes to the exact
 Version 1.2.3 selects verification tasks from changed source sets and their
 transitive consumers under explicitly approved contracts. Environment recovery
 retries only failed verification steps while preserving candidate-bound evidence.
-The commands below pin version 1.7.2, currently a local, unpublished release.
+The commands below pin the published version 1.7.2.
 
 Planner verification previews larger than 16 KiB return a compact card and a
 session-bound resource. Read the full payload with intake `readPreview`, using
@@ -52,8 +52,8 @@ avoid unrelated notification acknowledgement, and prioritize contract approval
 after proposal approval. These instructions guide the model; they are not a
 runtime step reservation or an automatic continuation service.
 
-Use them after publication; until then use the frozen local-package workflow
-in docs/LOCAL-TRIAL.md for candidate validation.
+For candidate validation, use the frozen local-package workflow
+in docs/LOCAL-TRIAL.md.
 See the [changelog](CHANGELOG.md) for release details.
 
 Version `0.2.0` is the first published lifecycle release. Version `0.3.0` adds
