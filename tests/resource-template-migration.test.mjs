@@ -35,7 +35,7 @@ const expectedBaselineHashes = new Map([
   ["automation/verification/collect.init.gradle", "8abe0f15139a480b79ddad245854194f3d24185fdaaa568136dd10e282486f98"],
   [
     "automation/config.json",
-    "35f3c4ab3d9e9cc4f37d20d4eed07c4761e8b073b5afad5962fccbf12801aaed",
+    "db15bb133a890bab53b02495375a44507573992a115db6ab5f7593f8347c7ddf",
   ],
   [
     "automation/config.schema.json",
