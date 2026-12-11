@@ -1,0 +1,119 @@
+✖ withdrawal preserves the sealed draft, audit history and unrelated queue state across restart (1815.746458ms)
+✖ withdrawn drafts reject old approvals and reviews, while new versions retain unique keys (589.019899ms)
+✖ withdrawal requires an exact key, matching digest and bounded reason without changing state on rejection (687.528331ms)
+✖ queued, started and completed tasks cannot be withdrawn as drafts (810.498912ms)
+✖ CLI withdrawal returns a bounded receipt and never starts or wakes the scheduler (853.995083ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5023.001117
+
+✖ failing tests:
+
+test at tests/draft-withdrawal.test.mjs:17:1
+✖ withdrawal preserves the sealed draft, audit history and unrelated queue state across restart (1815.746458ms)
+  TypeError: f.queue.withdrawDraft is not a function
+      at TestContext.<anonymous> (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:25:28)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.start (node:internal/test_runner/test:1015:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+
+test at tests/draft-withdrawal.test.mjs:57:1
+✖ withdrawn drafts reject old approvals and reviews, while new versions retain unique keys (589.019899ms)
+  TypeError: f.queue.withdrawDraft is not a function
+      at TestContext.<anonymous> (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:66:13)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+
+test at tests/draft-withdrawal.test.mjs:78:1
+✖ withdrawal requires an exact key, matching digest and bounded reason without changing state on rejection (687.528331ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /changed/i. Input:
+  
+  'TypeError: f.queue.withdrawDraft is not a function'
+  
+      at TestContext.<anonymous> (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:91:12)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: TypeError: f.queue.withdrawDraft is not a function
+        at file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:91:33
+        at getActual (node:assert:611:5)
+        at strict.throws (node:assert:759:24)
+        at TestContext.<anonymous> (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:91:12)
+        at Test.runInAsyncScope (node:async_hooks:228:14)
+        at Test.run (node:internal/test_runner/test:1118:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:787:18)
+        at Test.postRun (node:internal/test_runner/test:1247:19)
+        at Test.run (node:internal/test_runner/test:1175:12)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:787:7),
+    expected: /changed/i,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/draft-withdrawal.test.mjs:96:1
+✖ queued, started and completed tasks cannot be withdrawn as drafts (810.498912ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /already.*enqueued|cancel.*abort/i. Input:
+  
+  'TypeError: f.queue.withdrawDraft is not a function'
+  
+      at TestContext.<anonymous> (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:103:14)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: TypeError: f.queue.withdrawDraft is not a function
+        at file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:103:35
+        at getActual (node:assert:611:5)
+        at strict.throws (node:assert:759:24)
+        at TestContext.<anonymous> (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:103:14)
+        at Test.runInAsyncScope (node:async_hooks:228:14)
+        at Test.run (node:internal/test_runner/test:1118:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:787:18)
+        at Test.postRun (node:internal/test_runner/test:1247:19)
+        at Test.run (node:internal/test_runner/test:1175:12)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:787:7),
+    expected: /already.*enqueued|cancel.*abort/i,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/draft-withdrawal.test.mjs:109:1
+✖ CLI withdrawal returns a bounded receipt and never starts or wakes the scheduler (853.995083ms)
+  AssertionError [ERR_ASSERTION]: Error: Unknown queue action: withdraw-draft
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:114:12)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

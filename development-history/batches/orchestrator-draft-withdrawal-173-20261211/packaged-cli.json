@@ -1,0 +1,13 @@
+{
+  "kind": "isolated-packaged-cli",
+  "version": "1.7.3",
+  "sha256": "b3b3bf356d13723f762b82e8d257333cb701ff1e406f0414373333909451c30a",
+  "state": "WITHDRAWN",
+  "planBytes": 32014,
+  "receiptBytes": 244,
+  "idempotent": true,
+  "exactEvidencePreserved": true,
+  "oldEnqueueRejected": true,
+  "serviceUnchanged": true,
+  "checkoutUnchanged": true
+}

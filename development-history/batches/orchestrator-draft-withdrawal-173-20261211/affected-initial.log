@@ -1,0 +1,49 @@
+✔ packages and links the complete user-documentation inventory (21.708296ms)
+✔ keeps every repository-local documentation link resolvable (11.233266ms)
+✔ documents fixed-version migration, recovery, and security boundaries portably (2.011441ms)
+✔ withdrawal preserves the sealed draft, audit history and unrelated queue state across restart (2002.014634ms)
+✔ withdrawn drafts reject old approvals and reviews, while new versions retain unique keys (1083.982127ms)
+✔ withdrawal requires an exact key, matching digest and bounded reason without changing state on rejection (850.595816ms)
+✔ queued, started and completed tasks cannot be withdrawn as drafts (3668.736164ms)
+✔ CLI withdrawal returns a bounded receipt and never starts or wakes the scheduler (1099.055123ms)
+✔ withdrawal preserves an unrelated active run and cannot retire delegated or orphaned execution history (2976.996969ms)
+✔ withdrawal races atomically with enqueue and never leaves a runnable archived draft (1965.73316ms)
+✔ withdrawn history remains readable after deleting the former target branch (712.036139ms)
+✔ withdrawal remains possible after planning drift and preserves user working changes (753.682173ms)
+✖ installed Planner tool withdraws without approval or service changes and preserves readable history (607.149948ms)
+✔ Planner withdrawal retains installation and agent guards (589.168856ms)
+✔ a new session can review a durable draft without duplicating it or inheriting approval (1107.29078ms)
+✔ draft review refuses changed digest, changed contract, advanced baseline and queued tasks (3195.607964ms)
+✔ installed planner reserves its workflow for the change and documents exact continuation (0.522351ms)
+✔ model-supplied approval text and fabricated question output cannot create a receipt (1.43132ms)
+✔ receipt binds session, contract/candidate and operation and is consumed exactly once (4.145824ms)
+✔ adjustments, multi-select questions and altered question text cannot approve (0.885011ms)
+✔ a genuine proposal choice permits only one draft and a restart requires a new question (0.340278ms)
+✔ ships the exact audited OpenCode queue agent, command, and skill inventory (3.414167ms)
+✔ preserves the audited queue template bytes and non-executable modes (5.828353ms)
+✔ keeps migrated templates project-independent and structurally valid (2.722494ms)
+✔ grants every scheduled agent only the two read-only orchestrator tools (0.662128ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 24
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16630.485201
+
+✖ failing tests:
+
+test at tests/draft-withdrawal.test.mjs:230:1
+✖ installed Planner tool withdraws without approval or service changes and preserves readable history (607.149948ms)
+  Error: COMMIT_PREFIX_INVALID: 0 changed paths []; committed=1.7.2, installed=1.7.2. Configure automation/automation-commit-prefix: unconfigured
+      at invariant (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/dist/queue/storage.js:7:15)
+      at assertReadyForIntake (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/dist/queue/preconditions.js:185:5)
+      at TaskQueue.snapshot (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/dist/queue/queue.js:210:9)
+      at draft (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/queue-fixture.mjs:225:134)
+      at TestContext.<anonymous> (file:///private/tmp/orchestrator-draft-withdrawal-1.7.3/tests/draft-withdrawal.test.mjs:233:20)
+      at Test.runInAsyncScope (node:async_hooks:228:14)
+      at Test.run (node:internal/test_runner/test:1118:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:787:18)
+      at Test.postRun (node:internal/test_runner/test:1247:19)
+      at Test.run (node:internal/test_runner/test:1175:12)
