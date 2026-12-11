@@ -2,5 +2,7 @@
 <project version="4">
   <component name="VcsDirectoryMappings">
     <mapping directory="" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/development-history/batches/orchestrator-fix-20261020-resilience/candidate-source" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/development-history/batches/orchestrator-fix-20261020-resilience/wordpress" vcs="Git" />
   </component>
 </project>
