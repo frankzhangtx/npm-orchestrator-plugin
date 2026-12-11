@@ -33,7 +33,7 @@ installation changes require a fresh snapshot. Changes to the exact
 Version 1.2.3 selects verification tasks from changed source sets and their
 transitive consumers under explicitly approved contracts. Environment recovery
 retries only failed verification steps while preserving candidate-bound evidence.
-The commands below pin version 1.7.1, currently a local, unpublished release.
+The commands below pin version 1.7.2, currently a local, unpublished release.
 
 Planner verification previews larger than 16 KiB return a compact card and a
 session-bound resource. Read the full payload with intake `readPreview`, using
@@ -141,9 +141,9 @@ project builds retain their configured cache behavior.
 ## Quick start
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.7.1 init .
+npx @frankzhang2026/opencode-android-orchestrator@1.7.2 init .
 $EDITOR automation/automation-commit-prefix
-npx @frankzhang2026/opencode-android-orchestrator@1.7.1 doctor .
+npx @frankzhang2026/opencode-android-orchestrator@1.7.2 doctor .
 opencode --agent scheduled-planner .
 ```
 
@@ -153,7 +153,7 @@ a task contract without selecting a primary module. To intentionally restrict
 generated contracts to one module, opt into primary-module scope:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.7.1 init . \
+npx @frankzhang2026/opencode-android-orchestrator@1.7.2 init . \
   --module-scope primary \
   --primary-module :mobile
 ```
@@ -181,7 +181,7 @@ For an existing manifest-managed installation whose generated module/task
 lists are incomplete, refresh all derived Gradle data in one upgrade:
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.7.1 upgrade . \
+npx @frankzhang2026/opencode-android-orchestrator@1.7.2 upgrade . \
   --refresh-gradle-discovery
 ```
 
@@ -538,7 +538,7 @@ preparation alone as resource installation;
 ## Init
 
 ```sh
-npx @frankzhang2026/opencode-android-orchestrator@1.7.1 init .
+npx @frankzhang2026/opencode-android-orchestrator@1.7.2 init .
 $EDITOR automation/automation-commit-prefix
 opencode --agent scheduled-planner .
 ```

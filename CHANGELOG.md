@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.2 — bounded planning previews and draft continuation (unpublished)
+
+- Return session-bound, digest-checked paged resources for oversized preview and
+  V10 preparation responses. Keep full diagnostics and contracts readable without
+  truncating approval questions or changing execution authority.
+- Reopen an existing draft with `reviewDraft`, recheck its sealed inputs and
+  planning HEAD, and request fresh contract approval without creating a version.
+  Queue status exposes unqueued draft identities for continuation.
+- Raise the Planner ceiling from 48 to 80 steps and instruct it to avoid unchanged
+  retries, unrelated discovery and historical notification acknowledgement.
+  Prioritize contract review after proposal approval; no automatic enqueue.
+- Cover oversized responses, exact Unicode pagination, changed evidence/session
+  bindings, durable draft continuation and rejected stale approvals.
+
 ## 1.7.1 — isolated task workspaces (unpublished)
 
 - Default new installations and omitted queue policy values to `isolatedWorktree`.
