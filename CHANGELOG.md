@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.3 — withdraw unqueued drafts (unpublished)
+## 1.7.3 — withdraw unqueued drafts (2026-12-11)
 
 - Add `queue withdraw-draft <directory> <key> <digest> <reason>` and Planner intake
   `withdrawDraft`. Withdrawal archives the complete sealed proposal and records

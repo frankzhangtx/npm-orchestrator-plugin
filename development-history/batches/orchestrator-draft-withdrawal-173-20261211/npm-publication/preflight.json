@@ -1,0 +1,25 @@
+{
+  "checkedAt": "2026-12-11T11:31:20.047852+00:00",
+  "package": "@frankzhang2026/opencode-android-orchestrator",
+  "version": "1.7.3",
+  "account": "frankzhang2026",
+  "registry": "https://registry.npmjs.org/",
+  "tag": "latest",
+  "access": "public",
+  "sourceHead": "acef749de5d5fafe0807869d6b95d99ffbc36a2c",
+  "repositoryHead": "80336186bb2719ca237a837ebc738b543f9b2543",
+  "artifact": "/private/tmp/orchestrator-draft-withdrawal-evidence-20261211/frankzhang2026-opencode-android-orchestrator-1.7.3.tgz",
+  "sha256": "b3b3bf356d13723f762b82e8d257333cb701ff1e406f0414373333909451c30a",
+  "integrity": "sha512-5ERVhqk0RAArHsvDYOu1mHZhDPnwbWXhD/FzC2ZO1uVH/1DNx36+sq1YgMy9weqDu0OjEFMyui0p/Yi1CTYqZQ==",
+  "dryRunPassed": true,
+  "affectedTests": {
+    "passed": 93,
+    "failed": 0
+  },
+  "finalVersionTests": {
+    "passed": 65,
+    "failed": 0
+  },
+  "packagedCliVerified": true,
+  "publicationStatus": "waiting-for-browser-authentication"
+}

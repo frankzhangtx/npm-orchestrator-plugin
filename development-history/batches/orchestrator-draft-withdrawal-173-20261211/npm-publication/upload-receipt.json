@@ -1,0 +1,15 @@
+{
+  "recordedAt": "2026-12-11T11:33:36.643016+00:00",
+  "output": "+ @frankzhang2026/opencode-android-orchestrator@1.7.3",
+  "registryPutHttpStatuses": [
+    "401",
+    "202"
+  ],
+  "exitCodes": [
+    "0"
+  ],
+  "initialRegistryVersion": null,
+  "initialTags": {
+    "latest": "1.7.2"
+  }
+}
