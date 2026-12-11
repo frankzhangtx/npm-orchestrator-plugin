@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.3 — withdraw unqueued drafts (unpublished)
+
+- Add `queue withdraw-draft <directory> <key> <digest> <reason>` and Planner intake
+  `withdrawDraft`. Withdrawal archives the complete sealed proposal and records
+  its time/reason without enqueueing, starting the service, or changing other tasks.
+- Reject stale digests, already queued tasks, delegated drafts and conflicting
+  history; serialize withdrawal against enqueue using the existing queue lock.
+- Block old approvals and reviews after withdrawal, preserve exact evidence,
+  retain version numbering and show withdrawn history in status.
+- Cover CLI, installed Planner tools, restart/idempotency, concurrent enqueue,
+  dirty/stale planning inputs, ownership guards and retained evidence.
+
 ## 1.7.2 — bounded planning previews and draft continuation (2026-12-11)
 
 - Return session-bound, digest-checked paged resources for oversized preview and
