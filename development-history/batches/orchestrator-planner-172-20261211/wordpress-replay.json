@@ -1,0 +1,14 @@
+{
+  "kind": "sealed-evidence-replay-not-native-trial",
+  "taskKey": "TASK-DOMAINTRIM-001@1",
+  "planningHead": "c3b02260c0af00433c285c21e84cb0ccd3e410bb",
+  "previewBytes": 22147,
+  "fullResponseBytes": 22311,
+  "oldResponseRejected": true,
+  "newResponseBytes": 5100,
+  "pages": 6,
+  "maxPageBytes": 5539,
+  "exactContentRestored": true,
+  "queueUnchanged": true,
+  "queueSha256": "fd6031b8f177eafbf1ecbbd8c51b184cf4ca820b3f07fdba83236a2ee4a375aa"
+}
