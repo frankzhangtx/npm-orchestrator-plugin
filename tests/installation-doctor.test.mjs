@@ -28,6 +28,8 @@ import {
   verifyInstallationIntegrity,
 } from "../dist/index.js";
 
+const packageVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+
 function writeFixtureFile(root, relativePath, content, mode) {
   const path = join(root, relativePath);
   mkdirSync(dirname(path), { recursive: true });
@@ -379,10 +381,8 @@ test("installed doctor rejects a self-consistent manifest rewrite of a packaged 
     const report = installedDoctor(root);
 
     assert.equal(check(report, "installation-manifest").status, "fail");
-    assert.match(
-      check(report, "installation-manifest").details.join("\n"),
-      /does not match the packaged 1\.7\.0 template/,
-    );
+    assert.ok(check(report, "installation-manifest").details.join("\n")
+      .includes(`does not match the packaged ${packageVersion} template`));
     assert.equal(
       check(report, "managed-resources").status,
       "pass",

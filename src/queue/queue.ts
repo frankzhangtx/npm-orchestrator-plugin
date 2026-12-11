@@ -653,6 +653,35 @@ export class TaskQueue {
       return draft;
     });
   }
+  /** Recheck a durable draft without creating a version or inheriting a receipt. */
+  draftForReview(key: string, digest: string): Draft {
+    const document = this.storage.read();
+    invariant(!document.items.some(item => item.key === key), "Task is already enqueued; inspect task status");
+    invariant(!document.delegations?.some(record => record.draft?.key === key),
+      "Delegated draft requires its original trusted driver");
+    const draft = document.drafts.find(candidate => candidate.key === key);
+    invariant(draft && draft.digest === digest && draftDigest(draft) === digest,
+      "Draft changed; display a fresh contract review");
+    invariant(git(this.storage.root, ["rev-parse", `refs/heads/${draft.targetBranch}`]) === draft.planningHead,
+      "Planning baseline HEAD changed; revise the proposal before contract approval");
+    this.validateDraftReview(draft);
+    const readiness = this.reviewDraft(draft);
+    assertReadyForIntake(readiness);
+    return draft;
+  }
+  private validateDraftReview(draft: Draft): void {
+    if (draft.verificationConfigSha256 !== undefined) {
+      const preview = this.preview(draft);
+      invariant(preview.configSha256 === draft.verificationConfigSha256 &&
+        sha256(readFileSync(join(this.storage.root, "automation/config.json"))) === draft.verificationConfigSha256 &&
+        JSON.stringify(preview.verificationPreview) === JSON.stringify(draft.verificationPreview) &&
+        JSON.stringify(this.verificationPreview(draft.contract, draft.planningHead)) === JSON.stringify(draft.verificationPreview),
+        "Sealed verification preview changed; obtain a fresh proposal and contract approval");
+    }
+    const graph = (draft.verificationPreview as { materialDifferences?: { stages?: Array<{status: string}> } } | undefined)?.materialDifferences;
+    invariant(!graph?.stages?.some(stage => stage.status === "requiresRevision"),
+      "Current Gradle task graph exceeds the reviewed policy; revise the proposal before approval");
+  }
   reviewDraft(draft: Draft): Readiness {
     const readiness = this.readiness(draft);
     atomicJson(join(this.storage.runtime, "inbox", `${draft.key}.readiness.json`), readiness);
@@ -718,17 +747,7 @@ export class TaskQueue {
       const draft = document.drafts.find(candidate => candidate.key === key);
       invariant(draft && draft.digest === digest && draftDigest(draft) === digest, "Draft changed; display a fresh contract review");
       invariant(this.approvalText(draft) === approval, "Explicit approval for this version and commit policy is required");
-      if (draft.verificationConfigSha256 !== undefined) {
-        const preview = this.preview(draft);
-        invariant(preview.configSha256 === draft.verificationConfigSha256 &&
-          sha256(readFileSync(join(this.storage.root, "automation/config.json"))) === draft.verificationConfigSha256 &&
-          JSON.stringify(preview.verificationPreview) === JSON.stringify(draft.verificationPreview) &&
-          JSON.stringify(this.verificationPreview(draft.contract, draft.planningHead)) === JSON.stringify(draft.verificationPreview),
-          "Sealed verification preview changed; obtain a fresh proposal and contract approval");
-      }
-      const graph = (draft.verificationPreview as { materialDifferences?: { stages?: Array<{status: string}> } } | undefined)?.materialDifferences;
-      invariant(!graph?.stages?.some(stage => stage.status === "requiresRevision"),
-        "Current Gradle task graph exceeds the reviewed policy; revise the proposal before approval");
+      this.validateDraftReview(draft);
       invariant(!document.items.some(item => item.taskId === draft.taskId && item.state !== "CANCELLED" && item.state !== "SUPERSEDED"), "This task already has an approved execution; use a new task ID or cancel its unstarted version");
       for (const dependency of draft.dependsOn) invariant(document.items.some(item => item.taskId === dependency && item.state !== "CANCELLED"), `Approve dependency first: ${dependency}`);
       assertReadyForIntake(this.readiness(draft, document));

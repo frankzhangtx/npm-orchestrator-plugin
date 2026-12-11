@@ -14,7 +14,8 @@ import { git, invariant } from "./storage.js";
 import { ApprovalLedger } from "./approvals.js";
 import { TaskQueue, publicRun, type DraftInput, type JobKind } from "./queue.js";
 import { serviceStatus, startService, stopService, wakeService } from "./service.js";
-import { compactTaskDetails, draftQueueResponse, preparedQueueResponse, queueResponse, readTaskEvidence } from "./presentation.js";
+import { PreviewResources } from "./preview-resources.js";
+import { compactVerificationPreview, compactTaskDetails, draftQueueResponse, preparedQueueResponse, queueResponse, readTaskEvidence } from "./presentation.js";
 
 export const QUEUE_TOOL_NAMES = ["android_orchestrator_snapshot", "android_orchestrator_intake", "android_orchestrator_queue"] as const;
 
@@ -58,14 +59,27 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
       },
     }),
     android_orchestrator_intake: tool({
-      description: "Prepare a V10 adaptation contract with a configuration profile refresh, or preview bounded verification at a fixed planningHead. Neither action consumes approval, creates a draft or runs behavior tests. Then seal a proposal-approved contract and plan, or enqueue its exact reviewed digest and human-selected approvalText.",
+      description: "Prepare a V10 adaptation contract with a configuration profile refresh, or preview bounded verification at a fixed planningHead. Neither action consumes approval, creates a draft or runs behavior tests. Read oversized results with readPreview until nextCursor is null. Recover an existing draft with reviewDraft and its exact key/digest to obtain a fresh contract question without creating a version. Then seal a proposal-approved contract and plan, or enqueue its exact reviewed digest and human-selected approvalText.",
       args: {
-        action: tool.schema.enum(["prepare", "preview", "draft", "enqueue"]),
+        action: tool.schema.enum(["prepare", "preview", "readPreview", "reviewDraft", "draft", "enqueue"]),
         draftJson: tool.schema.string().optional(), key: tool.schema.string().optional(),
         digest: tool.schema.string().optional(), approval: tool.schema.string().optional(),
+        resourceId: tool.schema.string().optional(), evidenceSha256: tool.schema.string().optional(), cursor: tool.schema.string().optional(),
       },
       async execute(args, context) {
-        const queue = bounded(context, args.action !== "preview");
+        const queue = bounded(context, !["preview", "readPreview", "reviewDraft"].includes(args.action));
+        const resources = new PreviewResources(queue.storage.runtime, context.sessionID);
+        if (args.action === "readPreview") return queueResponse(resources.read(args.resourceId ?? "",
+          args.evidenceSha256 ?? "", args.cursor));
+        if (args.action === "reviewDraft") {
+          invariant(!process.env[DELEGATION_ENV], "Delegated Planner must use its original trusted driver");
+          const draft = queue.draftForReview(args.key ?? "", args.digest ?? "");
+          const approvalText = queue.approvalText(draft);
+          const question = approvals.prepare(context.sessionID, "enqueue", `${draft.key}:${draft.digest}`, "合同确认",
+            `确认将 ${draft.key}（摘要 ${draft.digest.slice(0, 12)}，目标 ${draft.targetBranch}）按已展示的合同及提交策略入队？`, approvalText);
+          return draftQueueResponse(compactTaskDetails(queue.details(draft.key)), draft.verificationPreview,
+            { approvalText, question });
+        }
         if (args.action === "prepare") {
           const input = JSON.parse(args.draftJson ?? "{}") as DraftInput & {verificationRequest?: VerificationSelectionRequest};
           invariant(Number(input.contract?.schemaVersion) === 10 && !Object.hasOwn(input.contract, "adaptation") &&
@@ -117,9 +131,15 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
             selectedTargets: selected.proposal.selectedTargets,
             auxiliaryTasks: selected.proposal.auxiliaryTasks,
             commandsSha256: selected.proposal.commandsSha256},
-            queue.preview({contract, planningHead: input.planningHead}));
+            queue.preview({contract, planningHead: input.planningHead}),
+            (value, summary) => resources.respond(value, input, summary));
         }
-        if (args.action === "preview") return queueResponse(queue.preview(JSON.parse(args.draftJson ?? "{}") as DraftInput));
+        if (args.action === "preview") {
+          const input = JSON.parse(args.draftJson ?? "{}") as DraftInput;
+          const value = queue.preview(input);
+          return resources.respond(value, input, { ...value,
+            verificationPreview: compactVerificationPreview(value.verificationPreview as Record<string, unknown>) });
+        }
         const delegated = delegation(queue, context);
         if (args.action === "draft") {
           const input = JSON.parse(args.draftJson ?? "{}") as DraftInput;
@@ -188,6 +208,9 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
                 key, taskId, state, recordedState, progress, waitingReason, workspaceStrategy, commitPolicy,
                 targetBranch, taskRoot, dependsOn, sealedDiff, candidateId, completedCommit, pushed: false };
             }),
+            drafts: document.drafts.filter(draft => !document.items.some(item => item.key === draft.key))
+              .map(draft => ({ key: draft.key, digest: draft.digest, taskId: draft.taskId, version: draft.version,
+                targetBranch: draft.targetBranch, planningHead: draft.planningHead, state: "DRAFT", nextAction: "reviewDraft" })),
             notifications: document.notifications.filter(notification => !notification.acknowledged) });
         }
         if (args.action === "review") {

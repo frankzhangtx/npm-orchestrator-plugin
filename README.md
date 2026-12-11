@@ -34,6 +34,24 @@ Version 1.2.3 selects verification tasks from changed source sets and their
 transitive consumers under explicitly approved contracts. Environment recovery
 retries only failed verification steps while preserving candidate-bound evidence.
 The commands below pin version 1.7.1, currently a local, unpublished release.
+
+Planner verification previews larger than 16 KiB return a compact card and a
+session-bound resource. Read the full payload with intake `readPreview`, using
+`resourceId` and `evidenceSha256`, and follow `nextCursor` to `null` before
+approving the proposal. Draft diagnostics use the existing queue `readEvidence`
+resource. Complete approval questions are never truncated.
+
+If planning stops after sealing a draft, continue in the original or a new
+Planner session: inspect queue status for the draft key/digest, read its sealed
+contract, plan and verification evidence, then call intake `reviewDraft` with
+that key/digest. It rechecks the baseline and sealed inputs and returns a fresh
+contract confirmation question. Select that question to authorize enqueue;
+continuing alone does not approve execution or create another draft version.
+Planner has an 80-step ceiling and instructions to stop unchanged retries,
+avoid unrelated notification acknowledgement, and prioritize contract approval
+after proposal approval. These instructions guide the model; they are not a
+runtime step reservation or an automatic continuation service.
+
 Use them after publication; until then use the frozen local-package workflow
 in docs/LOCAL-TRIAL.md for candidate validation.
 See the [changelog](CHANGELOG.md) for release details.

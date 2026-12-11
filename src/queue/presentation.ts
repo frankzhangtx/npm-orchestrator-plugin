@@ -20,7 +20,8 @@ export function queueResponse(value: unknown): string {
 
 /** Keep the sealed contract intact while omitting duplicate, diagnostic-only lists from prepare. */
 export function preparedQueueResponse(contract: unknown, selection: Record<string, unknown>,
-  review: { planningHead: string; configSha256: string; verificationPreview: unknown }): string {
+  review: { planningHead: string; configSha256: string; verificationPreview: unknown },
+  paged?: (value: Details, summary: Details) => string): string {
   const fullPreview = review.verificationPreview as Record<string, unknown>;
   const visiblePreview = compactVerificationPreview(fullPreview);
   const decisions = selection.decisions;
@@ -28,14 +29,17 @@ export function preparedQueueResponse(contract: unknown, selection: Record<strin
     .filter(key => Object.hasOwn(selection, key)).map(key => [key, selection[key]]));
   compactSelection.decisionCount = Array.isArray(decisions) ? decisions.length : 0;
   compactSelection.decisionsSha256 = sha256(JSON.stringify(decisions ?? null));
-  return queueResponse({ contract, verificationSelection: compactSelection,
+  const summary = { contract, verificationSelection: compactSelection,
     planningHead: review.planningHead, configSha256: review.configSha256,
     verificationPreview: visiblePreview,
     verificationPreviewSha256: sha256(JSON.stringify(fullPreview)),
-    verificationPreviewBytes: Buffer.byteLength(JSON.stringify(fullPreview)) });
+    verificationPreviewBytes: Buffer.byteLength(JSON.stringify(fullPreview)) };
+  const complete = { ...summary, verificationSelection: { ...compactSelection, ...selection },
+    verificationPreview: fullPreview };
+  return paged ? paged(complete, summary) : queueResponse(summary);
 }
 
-function compactVerificationPreview(fullPreview: Record<string, unknown>): Record<string, unknown> {
+export function compactVerificationPreview(fullPreview: Record<string, unknown>): Record<string, unknown> {
   const visibleKeys = ["version", "mode", "baseline", "scopePolicy", "targetTests", "cleanTasks",
     "affectedModules", "selectedVariants", "tasks", "testSelection", "testCompatibility", "materialDifferences"];
   return Object.fromEntries(visibleKeys.filter(key => Object.hasOwn(fullPreview, key))
@@ -47,10 +51,16 @@ export function draftQueueResponse(details: Details, fullPreview: unknown, field
   if (!fullPreview || typeof fullPreview !== "object" || Array.isArray(fullPreview))
     return queueResponse({ ...details, ...fields });
   const preview = fullPreview as Record<string, unknown>;
-  return queueResponse({ ...details, ...fields, verificationPreview: compactVerificationPreview(preview),
+  const result = { ...details, ...fields, verificationPreview: compactVerificationPreview(preview),
     verificationPreviewSha256: sha256(JSON.stringify(preview)),
     verificationPreviewBytes: Buffer.byteLength(JSON.stringify(preview)),
-    verificationPreviewResource: "verification-preview" });
+    verificationPreviewResource: "verification-preview" };
+  if (Buffer.byteLength(JSON.stringify(result)) <= QUEUE_RESPONSE_MAX_BYTES) return queueResponse(result);
+  // The complete preview is already available through the task evidence index.
+  // Keep the exact question and approval text, never a truncated approval.
+  const { verificationPreview: omitted, ...bounded } = result;
+  return queueResponse({ ...bounded, verificationPreviewOmitted: true,
+    instruction: "Read the complete verification-preview evidence before contract approval." });
 }
 
 function resources(details: Details): Record<string, Resource> {
@@ -89,7 +99,8 @@ function resourceSummary(value: unknown): unknown {
 export function compactTaskDetails(details: Details): Details {
   const fields = ["key", "taskId", "version", "state", "digest", "targetBranch", "planningHead", "currentTargetHead",
     "workspaceStrategy", "commitPolicy", "taskRoot", "runId", "sealedDiff", "candidateId", "completedCommit",
-    "contractSha256", "planSha256", "recordedState", "progress", "verificationFallbackReason", "verificationBudgets"];
+    "contractSha256", "planSha256", "recordedState", "progress", "verificationFallbackReason", "verificationBudgets",
+    "notBefore", "dependsOn", "priority", "createdAt"];
   const result: Details = Object.fromEntries(fields.map(key => [key, details[key]]));
   result.format = "task-summary-v1";
   result.pushed = false;

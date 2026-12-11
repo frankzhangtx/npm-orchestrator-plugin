@@ -153,3 +153,61 @@ test('active bounded contracts reject direct Gradle even for a globally configur
     f.cleanup();
   }
 });
+
+test('oversized intake preview pages exact immutable content without queue or notification mutations', async () => {
+  const f = fixture({ inventoryMode: true });
+  try {
+    capabilities(f);
+    const proposed = input(f, 'TASK-PAGED');
+    proposed.contract.verification.scope.regressionTests = Array.from({length:80}, (_, i) => ({
+      gradleTask:':app:testDebugUnitTest', filter:`org.wordpress.android.ui.domains.management.RegressionCase${i}Test`}));
+    const expected = f.queue.preview(proposed);
+    assert(Buffer.byteLength(JSON.stringify(expected)) > 16384);
+    const context = {directory:f.root, worktree:f.root, agent:'scheduled-planner', sessionID:'large-preview',
+      messageID:'preview', abort:new AbortController().signal};
+    const tool = createQueueTools(f.root).android_orchestrator_intake;
+    const raw = await tool.execute({action:'preview', draftJson:JSON.stringify(proposed)}, context);
+    assert(Buffer.byteLength(raw) <= 16384);
+    const result = JSON.parse(raw);
+    assert.equal(result.format, 'paged-preview-v1');
+    assert.equal(result.reviewRequired, true);
+    const args = {action:'readPreview', resourceId:result.resource.id, evidenceSha256:result.resource.sha256};
+    let cursor, content = '';
+    // Recreate the tools to simulate restarting the host in the same session.
+    const restarted = createQueueTools(f.root).android_orchestrator_intake;
+    do {
+      const pageRaw = await restarted.execute({...args, ...(cursor ? {cursor} : {})}, context);
+      assert(Buffer.byteLength(pageRaw) <= 16384);
+      const page = JSON.parse(pageRaw); content += page.content; cursor = page.nextCursor;
+    } while (cursor);
+    assert.deepEqual(JSON.parse(content), expected);
+    await assert.rejects(() => restarted.execute(args, {...context, sessionID:'different-session'}), /another session/);
+    await assert.rejects(() => restarted.execute({...args, evidenceSha256:'0'.repeat(64)}, context), /digest changed/);
+    await assert.rejects(() => restarted.execute({...args, resourceId:'../queue'}, context), /Invalid preview resource/);
+    assert.equal(existsSync(f.queue.storage.path), false);
+    assert.equal(existsSync(join(f.base, 'gradle-calls.jsonl')), false);
+  } finally { f.cleanup(); }
+});
+
+test('resumed bounded review rejects configuration and sealed preview drift without registering approval', async () => {
+  for (const drift of ['config', 'preview']) {
+    const f = fixture({inventoryMode:true});
+    try {
+      capabilities(f); const sealed = f.queue.draft(input(f));
+      if (drift === 'config') {
+        f.config.gradleVerification.focusedTestTasks.reverse();
+        writeFileSync(join(f.root, 'automation/config.json'), JSON.stringify(f.config));
+      } else {
+        // Tampered sealed preview must invalidate the draft digest.
+        f.queue.storage.transaction(d => { d.drafts[0].verificationPreview.baseline = false; });
+      }
+      const ledger = new ApprovalLedger();
+      const context = {directory:f.root, worktree:f.root, agent:'scheduled-planner', sessionID:'resume-drift',
+        messageID:'review', abort:new AbortController().signal};
+      const tool = createQueueTools(f.root, ledger).android_orchestrator_intake;
+      await assert.rejects(() => tool.execute({action:'reviewDraft', key:sealed.key, digest:sealed.digest}, context), /changed/);
+      assert.throws(() => ledger.peek(context, 'enqueue', `${sealed.key}:${sealed.digest}`), /fresh, matching/);
+      assert.equal(f.queue.storage.read().items.length, 0);
+    } finally { f.cleanup(); }
+  }
+});
