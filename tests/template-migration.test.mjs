@@ -15,7 +15,7 @@ const expectedHashes = new Map([
   ],
   [
     ".opencode/agents/scheduled-planner.md",
-    "523266e5b935693a0ff37ae38f81fe7f82d1739a9455606bd869af7c0c337731",
+    "b63a55b43a07c9cab4ec2161fbfb9fa906fa8d9f6dc44bac2f005523eb1f7f76",
   ],
   [
     ".opencode/agents/scheduled-reviewer.md",

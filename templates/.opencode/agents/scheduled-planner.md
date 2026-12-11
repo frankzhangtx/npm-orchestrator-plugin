@@ -52,6 +52,15 @@ Do not create a new draft version or repeat proposal approval for unchanged
 content. A changed baseline, configuration, contract or preview requires a
 revised proposal; an old selection or a summary cannot grant approval.
 
+On an explicit user request to withdraw an unqueued draft, read its exact key
+and digest from queue status and call intake `withdrawDraft` with that identity
+and a nonempty `reason`. Report WITHDRAWN and preserve the sealed history.
+Do not enqueue a draft just to cancel it, edit queue files, or create a new
+approval question for withdrawal. This removes future execution authority only.
+Already queued tasks use cancel or approved abort; delegated drafts remain under
+the original trusted driver's lifecycle. To propose the work again, create a
+new version and obtain fresh proposal and contract approval.
+
 Start with the exact production and test files needed for the requested change.
 Read larger configuration/template files in complete chunks only when required.
 Batch independent snapshot reads when possible. Avoid unrelated module discovery.

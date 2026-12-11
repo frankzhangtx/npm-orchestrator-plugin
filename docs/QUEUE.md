@@ -66,6 +66,43 @@ active Worker. The script may share the Worker's process group or be a proven
 descendant in a separate OpenCode tool process group; an unrelated process is
 rejected even if it copies the visible run ID.
 
+## Withdraw an unqueued draft (1.7.3)
+
+An unapproved draft can be retired without approving or running it. Read its
+exact versioned key and digest from `queue status .`, then run:
+
+```bash
+opencode-android-orchestrator queue withdraw-draft . TASK-EXAMPLE@1 <digest> "Withdraw this proposal"
+```
+
+Planner uses intake action `withdrawDraft` with `key`, `digest`, and `reason`,
+only on an explicit user withdrawal request. No contract approval is granted.
+An exact digest and a nonempty reason of at most 2048 UTF-8 bytes are required.
+The command does not start or wake the service, change pause/fault state,
+modify the checkout, or withdraw any other task.
+
+The queue transaction moves the complete sealed draft into `withdrawnDrafts`,
+with `withdrawnAt` and `reason`. Contract, plan, original digest and verification
+preview remain unchanged and readable through `queue status . TASK-EXAMPLE@1`
+or task `readEvidence`. Status is `WITHDRAWN`; there is no live readiness claim.
+Planner's queue overview shows the most recent 20 withdrawals and their total
+count; use the exact key for older history.
+
+Repeating the same key/digest returns the original withdrawal without changing
+its time or reason. Enqueue and withdrawal share the same queue lock: a draft
+cannot be both admitted and withdrawn. An old approval or review cannot revive
+it. A new proposal for the same task ID receives a higher version and needs
+fresh approvals. Existing queue files without withdrawn history need no migration.
+The withdrawn draft is absent from the active `drafts` array, so an older client
+cannot enqueue it using the former key/digest. Older versions do not understand
+withdrawal history; use a version supporting it for subsequent planning, rather
+than downgrading and recreating a withdrawn task ID.
+
+Already queued, running, completed, or previously cancelled tasks are rejected;
+use the existing cancel/abort lifecycle as appropriate. Delegated drafts require
+the original trusted driver. Uncommitted edits or an advanced planning branch
+do not prevent withdrawal; they are preserved, not reset.
+
 ## Bounded verification (default in 1.5.0)
 
 New capability-based examples use this explicit envelope under `verification`:

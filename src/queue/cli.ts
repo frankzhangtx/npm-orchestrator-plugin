@@ -26,6 +26,7 @@ export async function queueCli(args: string[]): Promise<unknown> {
       "read-chunk": "<planningHead> <path> [cursor] Read a bounded exact file chunk",
       preview: "<input.json> Read bounded verification at planningHead without approval, queue changes or Gradle",
       draft: "<input.json> Seal contract, plan, scheduling and commit policy in the inbox",
+      "withdraw-draft": "<key> <digest> <reason> Archive an unqueued draft without executing it; preserve its original content and withdrawal receipt",
       enqueue: "<key> <digest> <approval> Approve a reviewed draft; new contracts resume the queue and start or wake its service",
       cancel: "<key> Cancel an unstarted contract", revoke: "<key> Revoke future commit authorization",
       integrate: "<key> <approval> <candidate> Request local integration after fresh final acceptance",
@@ -138,6 +139,12 @@ export async function queueCli(args: string[]): Promise<unknown> {
     invariant(values.length === 1, "draft requires an input JSON file");
     const draft = queue.draft(JSON.parse(readFileSync(values[0]!, "utf8")) as DraftInput);
     return { ...draft, readiness: queue.reviewDraft(draft), approvalText: queue.approvalText(draft) };
+  }
+  if (action === "withdraw-draft") {
+    invariant(values.length === 3, "withdraw-draft requires exact key, digest and reason");
+    const record = queue.withdrawDraft(values[0]!, values[1]!, values[2]!);
+    return { key: record.draft.key, digest: record.draft.digest, state: "WITHDRAWN",
+      withdrawnAt: record.withdrawnAt, reason: record.reason, pushed: false };
   }
   if (action === "enqueue") {
     invariant(values.length === 3, "enqueue requires key, digest and exact review approval");

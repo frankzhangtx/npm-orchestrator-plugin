@@ -93,6 +93,11 @@ export interface QueueItem extends Draft {
   baselineRecovery?: { sha256: string; nextRunAt: number | null; deadline: number; failure: Record<string, unknown> | null; waitingReason: string | null };
   stageRecovery?: Record<string, { sha256: string }>;
 }
+export interface DraftWithdrawal {
+  draft: Draft;
+  withdrawnAt: string;
+  reason: string;
+}
 export interface QueueRun {
   packageIdentity?: ReturnType<typeof packageRuntimeIdentity>;
   id: string;
@@ -120,6 +125,7 @@ export interface QueueDocument {
   fault: string | null;
   strategy: WorkspaceStrategy | null;
   drafts: Draft[];
+  withdrawnDrafts?: DraftWithdrawal[];
   items: QueueItem[];
   active: QueueRun | null;
   runs: QueueRun[];
@@ -641,7 +647,8 @@ export class TaskQueue {
       const revision = input.revision ? prepareRevision(this.storage.root, this.storage.runtime, document,
         {...input, workspaceStrategy, commitPolicy}, input.revision) : undefined;
       const taskId = String(input.contract.id);
-      const version = Math.max(0, ...document.drafts.filter(draft => draft.taskId === taskId).map(draft => draft.version)) + 1;
+      const history = [...document.drafts, ...(document.withdrawnDrafts ?? []).map(record => record.draft)];
+      const version = Math.max(0, ...history.filter(draft => draft.taskId === taskId).map(draft => draft.version)) + 1;
       const sealed = { ...(revision ? {revision} : {}), ...(preview ? { verificationPreview: preview.verificationPreview, verificationConfigSha256: preview.configSha256 } : {}), ...(verificationFallbackReason !== undefined ? { verificationFallbackReason } : {}), ...(proposalApproval ? { proposalApproval } : {}), ...(planningInputsSha256 ? { planningInputsSha256 } : {}), key: `${taskId}@${version}`, taskId, version, contract: input.contract, contractText,
         plan: input.plan, contractSha256: sha256(contractText), planSha256: sha256(input.plan),
         planningHead: input.planningHead, targetBranch: input.targetBranch, sourceRoot: this.storage.root,
@@ -653,9 +660,44 @@ export class TaskQueue {
       return draft;
     });
   }
+  /** Retire only an unqueued draft, atomically with enqueue. Keep its sealed
+   * bytes outside the active draft list so older clients cannot enqueue it. */
+  withdrawDraft(key: string, digest: string, reason: string): DraftWithdrawal {
+    invariant(/^TASK-[A-Z0-9-]+@[1-9][0-9]*$/.test(key), "Withdrawal requires an exact draft key with version");
+    invariant(/^[a-f0-9]{64}$/.test(digest), "Withdrawal requires the exact draft digest");
+    invariant(typeof reason === "string" && reason.trim().length > 0 && Buffer.byteLength(reason) <= 2048,
+      "Withdrawal requires a nonempty reason of at most 2048 UTF-8 bytes");
+    return this.storage.transaction(document => {
+      invariant(!document.items.some(item => item.key === key),
+        "Task is already enqueued; use cancel or the approved abort workflow");
+      invariant(document.active?.key !== key && !document.runs.some(run => run.key === key),
+        "Draft has execution history; preserve it and use the task lifecycle");
+      invariant(!document.delegations?.some(record => record.draft?.key === key),
+        "Delegated draft requires its original trusted driver");
+      const previous = document.withdrawnDrafts?.find(record => record.draft.key === key);
+      const matches = document.drafts.filter(candidate => candidate.key === key);
+      invariant(matches.length <= 1 && !(previous && matches.length),
+        "Conflicting draft history; preserve it for recovery");
+      const draft = previous?.draft ?? matches[0];
+      invariant(draft && draft.digest === digest && draftDigest(draft) === digest,
+        "Draft changed or unknown; read the exact key and digest before withdrawal");
+      invariant(draft.sourceRoot === this.storage.root, "Draft belongs to another repository");
+      if (previous) return previous;
+      const record = { draft, withdrawnAt: now(), reason: reason.trim() };
+      document.withdrawnDrafts ??= [];
+      document.withdrawnDrafts.push(record);
+      document.drafts = document.drafts.filter(candidate => candidate.key !== key);
+      return record;
+    });
+  }
+  private assertDraftNotWithdrawn(document: QueueDocument, key: string): void {
+    invariant(!document.withdrawnDrafts?.some(record => record.draft.key === key),
+      "Draft has been withdrawn; create a fresh proposal and version");
+  }
   /** Recheck a durable draft without creating a version or inheriting a receipt. */
   draftForReview(key: string, digest: string): Draft {
     const document = this.storage.read();
+    this.assertDraftNotWithdrawn(document, key);
     invariant(!document.items.some(item => item.key === key), "Task is already enqueued; inspect task status");
     invariant(!document.delegations?.some(record => record.draft?.key === key),
       "Delegated draft requires its original trusted driver");
@@ -683,6 +725,7 @@ export class TaskQueue {
       "Current Gradle task graph exceeds the reviewed policy; revise the proposal before approval");
   }
   reviewDraft(draft: Draft): Readiness {
+    this.assertDraftNotWithdrawn(this.storage.read(), draft.key);
     const readiness = this.readiness(draft);
     atomicJson(join(this.storage.runtime, "inbox", `${draft.key}.readiness.json`), readiness);
     return readiness;
@@ -736,6 +779,7 @@ export class TaskQueue {
   enqueue(key: string, digest: string, approval: string, proof?: ApprovalProof, delegated?: DelegationContext): QueueItem {
     this.config();
     return this.storage.transaction(document => {
+      this.assertDraftNotWithdrawn(document, key);
       const existing = document.items.find(item => item.key === key);
       if (existing) {
         if (delegated) invariant(existing.authorization.source === "delegatedApproval" &&
@@ -835,6 +879,13 @@ export class TaskQueue {
     const stored = this.storage.read();
     const approved = this.findItem(stored, key);
     if (!approved) {
+      const withdrawn = stored.withdrawnDrafts?.find(record => record.draft.key === key);
+      if (withdrawn) {
+        const { draft, ...withdrawal } = withdrawn;
+        return { ...draft, state: "WITHDRAWN", candidateId: null, currentTargetHead: null,
+          authorization: { source: "draft", revoked: true, pushAfterAcceptance: false },
+          precondition: null, withdrawal, evidence: { withdrawal } };
+      }
       const draft = stored.drafts.find(candidate => candidate.key === key);
       invariant(draft, `Unknown task or draft: ${key}`);
       const reviewPath = join(this.storage.runtime, "inbox", `${draft.key}.readiness.json`);

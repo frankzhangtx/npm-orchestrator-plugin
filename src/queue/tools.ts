@@ -59,16 +59,22 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
       },
     }),
     android_orchestrator_intake: tool({
-      description: "Prepare a V10 adaptation contract with a configuration profile refresh, or preview bounded verification at a fixed planningHead. Neither action consumes approval, creates a draft or runs behavior tests. Read oversized results with readPreview until nextCursor is null. Recover an existing draft with reviewDraft and its exact key/digest to obtain a fresh contract question without creating a version. Then seal a proposal-approved contract and plan, or enqueue its exact reviewed digest and human-selected approvalText.",
+      description: "Prepare a V10 adaptation contract with a configuration profile refresh, or preview bounded verification at a fixed planningHead. Neither action consumes approval, creates a draft or runs behavior tests. Read oversized results with readPreview until nextCursor is null. Recover an existing draft with reviewDraft and its exact key/digest to obtain a fresh contract question without creating a version. Use withdrawDraft only on an explicit withdrawal request, with the exact unqueued key/digest and a reason; it archives without starting execution. Then seal a proposal-approved contract and plan, or enqueue its exact reviewed digest and human-selected approvalText.",
       args: {
-        action: tool.schema.enum(["prepare", "preview", "readPreview", "reviewDraft", "draft", "enqueue"]),
+        action: tool.schema.enum(["prepare", "preview", "readPreview", "reviewDraft", "withdrawDraft", "draft", "enqueue"]),
         draftJson: tool.schema.string().optional(), key: tool.schema.string().optional(),
         digest: tool.schema.string().optional(), approval: tool.schema.string().optional(),
+        reason: tool.schema.string().optional(),
         resourceId: tool.schema.string().optional(), evidenceSha256: tool.schema.string().optional(), cursor: tool.schema.string().optional(),
       },
       async execute(args, context) {
         const queue = bounded(context, !["preview", "readPreview", "reviewDraft"].includes(args.action));
         const resources = new PreviewResources(queue.storage.runtime, context.sessionID);
+        if (args.action === "withdrawDraft") {
+          invariant(!process.env[DELEGATION_ENV], "Delegated Planner must use its original trusted driver");
+          queue.withdrawDraft(args.key ?? "", args.digest ?? "", args.reason ?? "");
+          return queueResponse(compactTaskDetails(queue.details(args.key!)));
+        }
         if (args.action === "readPreview") return queueResponse(resources.read(args.resourceId ?? "",
           args.evidenceSha256 ?? "", args.cursor));
         if (args.action === "reviewDraft") {
@@ -211,6 +217,11 @@ export function createQueueTools(worktree: string, approvals = new ApprovalLedge
             drafts: document.drafts.filter(draft => !document.items.some(item => item.key === draft.key))
               .map(draft => ({ key: draft.key, digest: draft.digest, taskId: draft.taskId, version: draft.version,
                 targetBranch: draft.targetBranch, planningHead: draft.planningHead, state: "DRAFT", nextAction: "reviewDraft" })),
+            withdrawnDraftCount: document.withdrawnDrafts?.length ?? 0,
+            withdrawnDrafts: (document.withdrawnDrafts ?? []).slice(-20).map(record => ({
+              key: record.draft.key, digest: record.draft.digest, state: "WITHDRAWN",
+              withdrawnAt: record.withdrawnAt })),
+            withdrawnDraftsTruncated: (document.withdrawnDrafts?.length ?? 0) > 20,
             notifications: document.notifications.filter(notification => !notification.acknowledged) });
         }
         if (args.action === "review") {

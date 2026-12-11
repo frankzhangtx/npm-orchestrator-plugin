@@ -47,6 +47,10 @@ contract, plan and verification evidence, then call intake `reviewDraft` with
 that key/digest. It rechecks the baseline and sealed inputs and returns a fresh
 contract confirmation question. Select that question to authorize enqueue;
 continuing alone does not approve execution or create another draft version.
+Unqueued drafts can be withdrawn in the local 1.7.3 candidate with
+`queue withdraw-draft . <key> <digest> "reason"`, or Planner intake
+`withdrawDraft`. This archives the original contract and plan as `WITHDRAWN`,
+blocks old approvals, and preserves unrelated work. See [queue documentation](docs/QUEUE.md).
 Planner has an 80-step ceiling and instructions to stop unchanged retries,
 avoid unrelated notification acknowledgement, and prioritize contract approval
 after proposal approval. These instructions guide the model; they are not a
